@@ -70,10 +70,93 @@ class PhrasesTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_c_heading_and_no_title(): void {
+	public function test_c_gives_seo_and_heading_and_no_title(): void {
 		$rows = $this->build( 'C', array( 'Turning the heap weekly' ) );
+		$this->assertCount( 2, $rows );
+		$this->assertSame( array( 'seo', 'compost heap', 0, md5( 'compost heap' ) ), array( $rows[0]['source'], $rows[0]['phrase'], $rows[0]['pos'], $rows[0]['key_hash'] ) );
+		$this->assertSame( array( 'heading', 'turning heap weekly' ), array( $rows[1]['source'], $rows[1]['phrase'] ) );
+	}
+
+	/**
+	 * A post with the given SEO meta and a one-word title, so it has no title phrase.
+	 *
+	 * @param array<string, mixed> $meta Meta key => value.
+	 */
+	private function make_seo_post( array $meta ): \WP_Post {
+		$post = $this->make_post( 'Sheds' );
+		foreach ( $meta as $key => $value ) {
+			update_post_meta( $post->ID, $key, $value );
+		}
+		return get_post( $post->ID );
+	}
+
+	/**
+	 * The phrases of the seo source, in stored order.
+	 *
+	 * @param array<int, array<string, int|string>> $rows From build().
+	 * @return string[]
+	 */
+	private function seo_phrases( array $rows ): array {
+		return array_values( array_column( array_filter( $rows, fn( $row ) => 'seo' === $row['source'] ), 'phrase' ) );
+	}
+
+	public function test_rank_math_gives_five_seo_phrases(): void {
+		$post = $this->make_seo_post( array( 'rank_math_focus_keyword' => 'garden shed, tool rack, , potting bench, seed tray, cold frame, raised bed' ) );
+		$rows = Phrases::build( $post, array(), new Normalizer( 'en_US' ) );
+		$this->assertSame( array( 'garden shed', 'tool rack', 'potting bench', 'seed tray', 'cold frame' ), $this->seo_phrases( $rows ) );
+	}
+
+	public function test_yoast_and_rank_math_share_one_list_without_repeats(): void {
+		$post = $this->make_seo_post(
+			array(
+				'_yoast_wpseo_focuskw'    => 'garden shed',
+				'rank_math_focus_keyword' => 'garden shed, tool rack, , potting bench, seed tray, cold frame, raised bed',
+			)
+		);
+		$rows = Phrases::build( $post, array(), new Normalizer( 'en_US' ) );
+		$this->assertSame( array( 'garden shed', 'tool rack', 'potting bench', 'seed tray', 'cold frame' ), $this->seo_phrases( $rows ) );
+	}
+
+	public function test_seo_part_of_seven_terms_is_not_stored(): void {
+		$post = $this->make_seo_post( array( '_yoast_wpseo_focuskw' => 'one two three four five six seven, tool rack' ) );
+		$rows = Phrases::build( $post, array(), new Normalizer( 'en_US' ) );
+		$this->assertSame( array( 'tool rack' ), $this->seo_phrases( $rows ) );
+	}
+
+	public function test_seo_equal_to_keyword_keeps_keyword_only(): void {
+		$post = $this->make_seo_post(
+			array(
+				'_perflinking_keywords' => array( 'rose pruning' ),
+				'_yoast_wpseo_focuskw'  => 'Rose Pruning',
+			)
+		);
+		$rows = Phrases::build( $post, array(), new Normalizer( 'en_US' ) );
 		$this->assertCount( 1, $rows );
-		$this->assertSame( array( 'heading', 'turning heap weekly' ), array( $rows[0]['source'], $rows[0]['phrase'] ) );
+		$this->assertSame( 'keyword', $rows[0]['source'] );
+	}
+
+	public function test_no_seo_meta_gives_no_seo_row(): void {
+		$post = $this->make_seo_post( array( '_yoast_wpseo_focuskw' => array( 'garden shed' ) ) );
+		$this->assertSame( array(), $this->seo_phrases( Phrases::build( $post, array(), new Normalizer( 'en_US' ) ) ) );
+		$post = $this->make_post( 'Garden tips' );
+		$this->assertSame( array(), $this->seo_phrases( Phrases::build( $post, array(), new Normalizer( 'en_US' ) ) ) );
+	}
+
+	public function test_left_out_post_with_seo_meta_gives_none(): void {
+		$post = $this->make_seo_post(
+			array(
+				'_perflinking_left_out' => '1',
+				'_yoast_wpseo_focuskw'  => 'garden shed',
+			)
+		);
+		$this->assertSame( array(), Phrases::build( $post, array(), new Normalizer( 'en_US' ) ) );
+	}
+
+	public function test_build_writes_no_meta(): void {
+		$post   = $this->make_seo_post( array( '_yoast_wpseo_focuskw' => 'garden shed' ) );
+		$before = get_post_meta( $post->ID );
+		Phrases::build( $post, array(), new Normalizer( 'en_US' ) );
+		$this->assertSame( $before, get_post_meta( $post->ID ) );
 	}
 
 	public function test_left_out_gives_none(): void {
