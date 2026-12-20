@@ -7,6 +7,7 @@
 
 namespace Performant\InternalLinking\Tests;
 
+use Performant\InternalLinking\Jobs\Drain;
 use Performant\InternalLinking\Jobs\Runner;
 use Performant\InternalLinking\Lifecycle;
 use Performant\InternalLinking\State;
@@ -129,5 +130,92 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 500, $response->get_status() );
 		$this->assertSame( 'perflinking_tables', $response->get_data()['code'] );
 		$this->assertFalse( Runner::is_running( 'index' ) );
+	}
+
+	private function save( int $post_id, array $body ) {
+		$request = new WP_REST_Request( 'POST', '/performant-linking/v1/post-settings' );
+		$request->set_header( 'content-type', 'application/json' );
+		$request->set_body( wp_json_encode( array_merge( array( 'post_id' => $post_id ), $body ) ) );
+		return rest_get_server()->dispatch( $request );
+	}
+
+	private function indexed(): array {
+		update_option( 'home', 'http://garden.test' );
+		$this->set_permalink_structure( '/%postname%/' );
+		$ids = LinkingFixture::create();
+		$this->call( 'POST', '/index' );
+		Runner::run_to_end( 'index' );
+		return $ids;
+	}
+
+	private function row( int $id ): array {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT left_out, queued FROM ' . Lifecycle::table( 'posts' ) . ' WHERE post_id = %d', $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+	}
+
+	public function test_keyword_rules_store_nothing(): void {
+		$id    = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$cases = array(
+			'Use 1 to 6 words'      => array( 'one two three four five six seven' ),
+			'10 keywords at most'   => array( 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10', 'a11' ),
+			'80 characters at most' => array( str_repeat( 'x', 81 ) ),
+		);
+		foreach ( $cases as $message => $keywords ) {
+			$response = $this->save( $id, array( 'keywords' => $keywords ) );
+			$this->assertSame( 400, $response->get_status() );
+			$this->assertSame( 'perflinking_invalid', $response->get_data()['code'] );
+			$this->assertSame( $message, $response->get_data()['message'] );
+			$this->assertSame( '', get_post_meta( $id, '_perflinking_keywords', true ) );
+		}
+		$this->assertSame( 'Nothing to save.', $this->save( $id, array() )->get_data()['message'] );
+	}
+
+	public function test_keywords_are_stored_and_drained(): void {
+		global $wpdb;
+		$ids      = $this->indexed();
+		$response = $this->save( $ids['G'], array( 'keywords' => array( ' garden tools ', 'Garden Tools', '' ) ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'garden tools' ), $response->get_data()['keywords'] );
+		$this->assertSame( array( 'garden tools' ), get_post_meta( $ids['G'], '_perflinking_keywords', true ) );
+		$this->assertSame( '1', (string) $this->row( $ids['G'] )['queued'] );
+		Drain::run();
+		$found = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Lifecycle::table( 'phrases' ) . " WHERE post_id = %d AND source = 'keyword' AND phrase = 'garden tool'", $ids['G'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		$this->assertSame( 1, (int) $found );
+	}
+
+	public function test_left_out_on_and_off_keeps_keywords(): void {
+		$ids = $this->indexed();
+		$this->save( $ids['A'], array( 'keywords' => array( 'rose pruning' ) ) );
+		$this->assertSame( 200, $this->save( $ids['A'], array( 'left_out' => true ) )->get_status() );
+		$this->assertSame( '1', get_post_meta( $ids['A'], '_perflinking_left_out', true ) );
+		$expected = array(
+			'left_out' => '1',
+			'queued'   => '1',
+		);
+		$this->assertSame( $expected, $this->row( $ids['A'] ) );
+		$this->assertSame( array( 'rose pruning' ), get_post_meta( $ids['A'], '_perflinking_keywords', true ) );
+		$this->save( $ids['A'], array( 'left_out' => false ) );
+		$this->assertSame( '', get_post_meta( $ids['A'], '_perflinking_left_out', true ) );
+		$this->assertSame( '0', (string) $this->row( $ids['A'] )['left_out'] );
+	}
+
+	public function test_post_settings_permissions(): void {
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		$args   = array(
+			'post_status' => 'publish',
+			'post_author' => $author,
+		);
+		$id     = self::factory()->post->create( $args );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'contributor' ) ) );
+		$this->assertSame( 403, $this->save( $id, array( 'left_out' => true ) )->get_status() );
+		$this->assertSame( '', get_post_meta( $id, '_perflinking_left_out', true ) );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->save( $id, array( 'left_out' => true ) )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 404, $this->save( 999999, array( 'left_out' => true ) )->get_status() );
+		register_post_type( 'perf_hidden', array( 'public' => false ) );
+		$hidden = self::factory()->post->create( array( 'post_type' => 'perf_hidden' ) );
+		$this->assertSame( 404, $this->save( $hidden, array( 'left_out' => true ) )->get_status() );
+		$this->assertSame( '', get_post_meta( $hidden, '_perflinking_left_out', true ) );
 	}
 }
