@@ -5,6 +5,10 @@
  * @package Performant\InternalLinking
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 return array(
 	'a',
 	'about',
