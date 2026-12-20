@@ -7,7 +7,7 @@
 
 define( 'WP_UNINSTALL_PLUGIN', 'performant-internal-linking/performant-internal-linking.php' );
 
-// Action Scheduler's functions, used only when it is loaded (src/Jobs/Runner.php).
+// Action Scheduler's functions, used only when it is loaded (src/Jobs/*).
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO, Squiz.Commenting.FunctionComment, Generic.CodeAnalysis.UnusedFunctionParameter
 function as_schedule_single_action( int $timestamp, string $hook, array $args = array(), string $group = '' ): int {
 	return 0;

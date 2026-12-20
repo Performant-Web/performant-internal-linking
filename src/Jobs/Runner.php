@@ -20,7 +20,6 @@ final class Runner {
 
 	const PREFIX       = 'perflinking_job_';
 	const GROUP        = 'performant-internal-linking';
-	const FIVE_MIN     = 'perflinking_5min';
 	const MAX_FAILURES = 3;
 	const LOCK_GRACE   = 60;
 
@@ -32,39 +31,16 @@ final class Runner {
 	private static array $jobs = array();
 
 	/**
-	 * Intervals (seconds) of recurring jobs registered in this request, for the cron schedule list.
-	 *
-	 * @var array<int,int>
-	 */
-	private static array $intervals = array( 300 );
-
-	/**
 	 * Hook the cron schedule. Called on boot.
 	 */
 	public static function init(): void {
-		add_filter( 'cron_schedules', array( self::class, 'cron_schedules' ) ); // phpcs:ignore WordPress.WP.CronInterval.ChangeDetected
-	}
-
-	/**
-	 * Add our recurring schedules to WP-Cron's list.
-	 *
-	 * @param array<string,array{interval:int,display:string}> $schedules Existing schedules.
-	 * @return array<string,array{interval:int,display:string}>
-	 */
-	public static function cron_schedules( $schedules ) {
-		foreach ( self::$intervals as $seconds ) {
-			$schedules[ self::schedule_name( $seconds ) ] = array(
-				'interval' => $seconds,
-				/* translators: %d: seconds */
-				'display'  => sprintf( __( 'Every %d seconds', 'performant-internal-linking' ), $seconds ),
-			);
-		}
-		return $schedules;
+		Scheduler::init();
 	}
 
 	/**
 	 * Register a job. `callback( array $state, float $deadline )` returns
-	 * `[ 'state' => array, 'done' => bool, 'progress' => [ 'done' => int, 'total' => int ] ]`.
+	 * `[ 'state' => array, 'done' => bool, 'progress' => [ 'done' => int, 'total' => int ] ]`, plus
+	 * `'yield' => true` to end this batch early (SPEC §10: a batch is a count of items or the time limit).
 	 *
 	 * @param string              $name Job name.
 	 * @param array<string,mixed> $args `callback` and `time_limit` (seconds, default 20).
@@ -74,7 +50,11 @@ final class Runner {
 			'callback'   => $args['callback'],
 			'time_limit' => isset( $args['time_limit'] ) ? max( 0, (int) $args['time_limit'] ) : 20,
 		);
-		add_action( self::PREFIX . $name, static fn() => self::run_batch( $name ) );
+
+		$run = static function () use ( $name ): void {
+			self::run_batch( $name );
+		};
+		add_action( self::PREFIX . $name, $run );
 	}
 
 	/**
@@ -106,7 +86,7 @@ final class Runner {
 			),
 			false
 		);
-		self::schedule( self::PREFIX . $name, time() );
+		Scheduler::schedule( self::PREFIX . $name, time() );
 		return true;
 	}
 
@@ -114,10 +94,10 @@ final class Runner {
 	 * A job's status.
 	 *
 	 * @param string $name Job name.
-	 * @return array{running:bool,progress:array{done:int,total:int},started:int,finished:int,last_error:string,cancelled:bool}
+	 * @return array{running:bool,progress:array{done:int,total:int},started:int,finished:int,last_error:string,cancelled:bool,locked:bool}
 	 */
 	public static function status( string $name ): array {
-		$job = self::load( $name );
+		$job = Store::load( $name );
 		return array(
 			'running'    => (bool) $job['running'],
 			'progress'   => $job['progress'],
@@ -125,6 +105,7 @@ final class Runner {
 			'finished'   => (int) $job['finished'],
 			'last_error' => (string) $job['last_error'],
 			'cancelled'  => (bool) $job['cancelled'],
+			'locked'     => false,
 		);
 	}
 
@@ -134,7 +115,7 @@ final class Runner {
 	 * @param string $name Job name.
 	 */
 	public static function is_running( string $name ): bool {
-		return (bool) self::load( $name )['running'];
+		return (bool) Store::load( $name )['running'];
 	}
 
 	/**
@@ -144,7 +125,7 @@ final class Runner {
 	 */
 	public static function cancel( string $name ): void {
 		if ( self::is_running( $name ) ) {
-			self::save( $name, array( 'cancel_requested' => true ) );
+			Store::save( $name, array( 'cancel_requested' => true ) );
 		}
 	}
 
@@ -157,9 +138,14 @@ final class Runner {
 	 */
 	public static function run_to_end( string $name, ?callable $tick = null ): array {
 		while ( self::is_running( $name ) ) {
-			self::run_batch( $name, false );
+			$ran = self::run_batch( $name, false );
 			if ( $tick ) {
 				$tick( self::status( $name ) );
+			}
+			if ( ! $ran ) {
+				// Cancelled, or another process holds a fresh lock: don't wait for it (SPEC §6.4).
+				$status = self::status( $name );
+				return array_merge( $status, array( 'locked' => $status['running'] ) );
 			}
 		}
 		return self::status( $name );
@@ -174,18 +160,8 @@ final class Runner {
 	 */
 	public static function recurring( string $name, int $interval, callable $callback ): void {
 		$hook = self::PREFIX . $name;
-		if ( ! in_array( $interval, self::$intervals, true ) ) {
-			self::$intervals[] = $interval;
-		}
 		add_action( $hook, $callback );
-
-		if ( 'action-scheduler' === self::backend() ) {
-			if ( ! as_has_scheduled_action( $hook, array(), self::GROUP ) ) {
-				as_schedule_recurring_action( time(), $interval, $hook, array(), self::GROUP );
-			}
-		} elseif ( ! wp_next_scheduled( $hook ) ) {
-			wp_schedule_event( time(), self::schedule_name( $interval ), $hook );
-		}
+		Scheduler::recurring( $hook, $interval );
 	}
 
 	/**
@@ -194,43 +170,21 @@ final class Runner {
 	 * @param string $name Job name.
 	 */
 	public static function stop_recurring( string $name ): void {
-		self::unschedule( self::PREFIX . $name );
+		Scheduler::unschedule( self::PREFIX . $name );
 	}
 
 	/**
 	 * Which scheduler is in use: `action-scheduler` or `wp-cron`.
 	 */
 	public static function backend(): string {
-		return function_exists( 'as_schedule_single_action' ) ? 'action-scheduler' : 'wp-cron';
+		return Scheduler::backend();
 	}
 
 	/**
 	 * Deactivation: unschedule every job event and mark running jobs stopped. Options stay (SPEC §14).
 	 */
 	public static function deactivate(): void {
-		global $wpdb;
-		$like  = $wpdb->esc_like( self::PREFIX ) . '%';
-		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		foreach ( (array) _get_cron_array() as $events ) {
-			$names = array_merge( $names, array_filter( array_keys( (array) $events ), static fn( $h ) => str_starts_with( (string) $h, self::PREFIX ) ) );
-		}
-		foreach ( array_unique( $names ) as $hook ) {
-			self::unschedule( $hook );
-			$name = substr( $hook, strlen( self::PREFIX ) );
-			if ( self::is_running( $name ) ) {
-				self::save(
-					$name,
-					array(
-						'running'  => false,
-						'finished' => time(),
-						'lock'     => 0,
-					)
-				);
-			}
-		}
-		if ( 'action-scheduler' === self::backend() ) {
-			as_unschedule_all_actions( '', array(), self::GROUP );
-		}
+		Scheduler::deactivate();
 	}
 
 	/**
@@ -238,18 +192,19 @@ final class Runner {
 	 *
 	 * @param string $name     Job name.
 	 * @param bool   $schedule False when the caller loops itself (run_to_end).
+	 * @return bool True when it took the lock and ran the callback.
 	 */
-	public static function run_batch( string $name, bool $schedule = true ): void {
-		$job = self::load( $name );
+	public static function run_batch( string $name, bool $schedule = true ): bool {
+		$job = Store::load( $name );
 		if ( ! $job['running'] || ! isset( self::$jobs[ $name ] ) ) {
-			return;
+			return false;
 		}
 		$hook  = self::PREFIX . $name;
 		$limit = self::$jobs[ $name ]['time_limit'];
 
 		if ( $job['cancel_requested'] ) {
-			self::unschedule( $hook );
-			self::save(
+			Scheduler::unschedule( $hook );
+			Store::save(
 				$name,
 				array(
 					'running'   => false,
@@ -258,27 +213,28 @@ final class Runner {
 					'lock'      => 0,
 				)
 			);
-			return;
+			return false;
 		}
 		if ( $job['lock'] && time() - (int) $job['lock'] < $limit + self::LOCK_GRACE ) {
-			return;
+			return false;
 		}
 
-		self::save( $name, array( 'lock' => time() ) );
+		Store::save( $name, array( 'lock' => time() ) );
 		if ( $schedule ) {
 			// The watchdog: if this batch dies, a later event takes over the stale lock.
-			self::schedule( $hook, time() + $limit + self::LOCK_GRACE + 1 );
+			Scheduler::schedule( $hook, time() + $limit + self::LOCK_GRACE + 1 );
 		}
 
 		$running = self::work( $name, $job, microtime( true ) + $limit );
 
-		self::save( $name, array( 'lock' => 0 ) );
+		Store::save( $name, array( 'lock' => 0 ) );
 		if ( $schedule ) {
-			self::unschedule( $hook );
+			Scheduler::unschedule( $hook );
 			if ( $running ) {
-				self::schedule( $hook, time() );
+				Scheduler::schedule( $hook, time() );
 			}
 		}
+		return true;
 	}
 
 	/**
@@ -311,13 +267,13 @@ final class Runner {
 				$save['running']  = false;
 				$save['finished'] = time();
 			}
-			self::save( $name, $save );
+			Store::save( $name, $save );
 			$job['failures'] = 0;
 			if ( $done ) {
 				return false;
 			}
-			if ( self::load( $name )['cancel_requested'] ) {
-				return true; // The next batch stops it.
+			if ( ! empty( $result['yield'] ) || Store::load( $name )['cancel_requested'] ) {
+				return true; // The next batch continues, or stops a cancelled job.
 			}
 		} while ( microtime( true ) < $deadline );
 		return true;
@@ -334,7 +290,7 @@ final class Runner {
 	private static function fail( string $name, int $failures, string $message ): bool {
 		EventLog::record( 'job_error', $name . ': ' . $message );
 		$stop = $failures >= self::MAX_FAILURES;
-		self::save(
+		Store::save(
 			$name,
 			array(
 				'failures'   => $failures,
@@ -344,79 +300,5 @@ final class Runner {
 			)
 		);
 		return ! $stop;
-	}
-
-	/**
-	 * A job's stored record, with defaults.
-	 *
-	 * @param string $name Job name.
-	 * @return array<string,mixed>
-	 */
-	private static function load( string $name ): array {
-		$stored = get_option( self::PREFIX . $name, array() );
-		return array_merge(
-			array(
-				'state'            => array(),
-				'progress'         => array(
-					'done'  => 0,
-					'total' => 0,
-				),
-				'running'          => false,
-				'started'          => 0,
-				'finished'         => 0,
-				'last_error'       => '',
-				'cancelled'        => false,
-				'cancel_requested' => false,
-				'lock'             => 0,
-				'failures'         => 0,
-			),
-			is_array( $stored ) ? $stored : array()
-		);
-	}
-
-	/**
-	 * Change some fields of the stored record, leaving the rest (so a cancel made meanwhile survives).
-	 *
-	 * @param string              $name    Job name.
-	 * @param array<string,mixed> $changes Fields to set.
-	 */
-	private static function save( string $name, array $changes ): void {
-		update_option( self::PREFIX . $name, array_merge( self::load( $name ), $changes ), false );
-	}
-
-	/**
-	 * Schedule one event for a hook, replacing any other pending one.
-	 *
-	 * @param string $hook Hook.
-	 * @param int    $when Unix time.
-	 */
-	private static function schedule( string $hook, int $when ): void {
-		self::unschedule( $hook );
-		if ( 'action-scheduler' === self::backend() ) {
-			as_schedule_single_action( $when, $hook, array(), self::GROUP );
-		} else {
-			wp_schedule_single_event( $when, $hook );
-		}
-	}
-
-	/**
-	 * Remove a hook's pending events.
-	 *
-	 * @param string $hook Hook.
-	 */
-	private static function unschedule( string $hook ): void {
-		if ( 'action-scheduler' === self::backend() ) {
-			as_unschedule_all_actions( $hook, array(), self::GROUP );
-		}
-		wp_clear_scheduled_hook( $hook );
-	}
-
-	/**
-	 * The WP-Cron schedule name for an interval.
-	 *
-	 * @param int $seconds Interval.
-	 */
-	private static function schedule_name( int $seconds ): string {
-		return 300 === $seconds ? self::FIVE_MIN : 'perflinking_' . $seconds . 's';
 	}
 }

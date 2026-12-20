@@ -159,10 +159,9 @@ class RunnerTest extends WP_UnitTestCase {
 		Runner::register(
 			't',
 			array(
-				'time_limit' => 1,
+				'time_limit' => 0,
 				'callback'   => function () {
 					++$this->calls;
-					usleep( 1100000 );
 					return array(
 						'state'    => array(),
 						'done'     => false,
@@ -177,6 +176,67 @@ class RunnerTest extends WP_UnitTestCase {
 		Runner::start( 't' );
 		$this->fire();
 		$this->assertSame( 1, $this->calls );
+	}
+
+	public function test_run_to_end_returns_locked_when_a_fresh_lock_is_held() {
+		$this->three();
+		Runner::start( 't' );
+		$job         = get_option( 'perflinking_job_t' );
+		$job['lock'] = time();
+		update_option( 'perflinking_job_t', $job, false );
+		$status = Runner::run_to_end( 't' );
+		$this->assertTrue( $status['locked'] );
+		$this->assertTrue( $status['running'] );
+		$this->assertSame( 0, $this->calls );
+	}
+
+	public function test_run_batch_reports_whether_it_ran() {
+		$this->three();
+		$this->assertFalse( Runner::run_batch( 't' ), 'not running' );
+		Runner::start( 't' );
+		$this->assertTrue( Runner::run_batch( 't' ) );
+	}
+
+	/**
+	 * A job that yields after every call, done on the third.
+	 */
+	private function yielding(): void {
+		Runner::register(
+			't',
+			array(
+				'time_limit' => 20,
+				'callback'   => function ( array $state ) {
+					++$this->calls;
+					$n = ( $state['n'] ?? 0 ) + 1;
+					return array(
+						'state'    => array( 'n' => $n ),
+						'done'     => 3 === $n,
+						'yield'    => true,
+						'progress' => array(
+							'done'  => $n,
+							'total' => 3,
+						),
+					);
+				},
+			)
+		);
+	}
+
+	public function test_a_yielding_callback_is_called_once_per_batch() {
+		$this->yielding();
+		Runner::start( 't' );
+		$this->fire();
+		$this->assertSame( 1, $this->calls );
+		$this->assertNotFalse( wp_next_scheduled( 'perflinking_job_t' ) );
+	}
+
+	public function test_run_to_end_finishes_a_job_that_yields_every_call() {
+		$this->yielding();
+		Runner::start( 't' );
+		$final = Runner::run_to_end( 't' );
+		$this->assertFalse( $final['running'] );
+		$this->assertFalse( $final['locked'] );
+		$this->assertSame( 3, $this->calls );
 	}
 
 	public function test_run_to_end_ticks_after_each_batch() {
