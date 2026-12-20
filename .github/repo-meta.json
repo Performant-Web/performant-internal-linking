@@ -1,0 +1,13 @@
+{
+	"_note": "The repo's About box, kept in code (factory#317): the description is the plugin's one-liner, identical in README.md, readme.txt and the website's plugin page (website#111). Applied to the repo settings by hand until the repo-meta workflow exists.",
+	"description": "Internal link suggestions as you write, an orphan-page report, and one-click links you can undo. No AI, no account, nothing leaves your site.",
+	"homepage": "https://performantweb.com/plugins/internal-linking",
+	"topics": [
+		"wordpress",
+		"wordpress-plugin",
+		"internal-links",
+		"internal-linking",
+		"orphan-pages",
+		"link-suggestions"
+	]
+}
