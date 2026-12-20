@@ -44,6 +44,9 @@ final class Lifecycle {
 	public static function activate( bool $network_wide = false ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found
 		delete_site_option( self::CLEANED_OPTION );
 		self::install();
+		if ( '1' === (string) get_option( 'perflinking_built' ) ) {
+			Jobs\Drain::schedule();
+		}
 	}
 
 	/**
