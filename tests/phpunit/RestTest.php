@@ -218,4 +218,159 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 404, $this->save( $hidden, array( 'left_out' => true ) )->get_status() );
 		$this->assertSame( '', get_post_meta( $hidden, '_perflinking_left_out', true ) );
 	}
+
+	private function dismiss( string $method, array $params ) {
+		$request = new WP_REST_Request( $method, '/performant-linking/v1/dismiss' );
+		if ( 'POST' === $method ) {
+			$request->set_body_params( $params );
+		} else {
+			$request->set_query_params( $params );
+		}
+		return rest_get_server()->dispatch( $request );
+	}
+
+	public function test_dismiss_adds_once_and_answers_the_count(): void {
+		$ids   = LinkingFixture::create();
+		$pair  = array(
+			'source_id' => $ids['E'],
+			'target_id' => $ids['D'],
+		);
+		$first = $this->dismiss( 'POST', $pair );
+		$this->assertSame( 200, $first->get_status() );
+		$this->assertSame( array( 'dismissed' => 1 ), $first->get_data() );
+		$again = $this->dismiss( 'POST', $pair );
+		$this->assertSame( array( 'dismissed' => 1 ), $again->get_data() );
+		$this->assertSame( array( $ids['D'] ), get_post_meta( $ids['E'], '_perflinking_dismissed', true ) );
+	}
+
+	public function test_clear_removes_the_list(): void {
+		$ids = LinkingFixture::create();
+		$this->dismiss(
+			'POST',
+			array(
+				'source_id' => $ids['E'],
+				'target_id' => $ids['D'],
+			)
+		);
+		$response = $this->dismiss( 'DELETE', array( 'source_id' => $ids['E'] ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'dismissed' => 0 ), $response->get_data() );
+		$this->assertFalse( metadata_exists( 'post', $ids['E'], '_perflinking_dismissed' ) );
+	}
+
+	public function test_full_list_drops_the_oldest(): void {
+		$ids = LinkingFixture::create();
+		update_post_meta( $ids['E'], '_perflinking_dismissed', range( 100000, 100199 ) );
+		$response = $this->dismiss(
+			'POST',
+			array(
+				'source_id' => $ids['E'],
+				'target_id' => $ids['D'],
+			)
+		);
+		$this->assertSame( array( 'dismissed' => 200 ), $response->get_data() );
+		$stored = get_post_meta( $ids['E'], '_perflinking_dismissed', true );
+		$this->assertCount( 200, $stored );
+		$this->assertSame( 100001, $stored[0] );
+		$this->assertSame( $ids['D'], end( $stored ) );
+	}
+
+	public function test_dismiss_deletes_the_stored_result_for_that_pair_only(): void {
+		global $wpdb;
+		$ids   = LinkingFixture::create();
+		$table = Lifecycle::table( 'suggestions' );
+		$base  = array(
+			'source'  => 'title',
+			'score'   => 50,
+			'anchor'  => 'compost',
+			'before'  => '',
+			'after'   => '',
+			'created' => current_time( 'mysql', true ),
+		);
+		$pairs = array(
+			array( $ids['C'], $ids['E'] ),
+			array( $ids['C'], $ids['F'] ),
+			array( $ids['D'], $ids['E'] ),
+		);
+		foreach ( $pairs as $pair ) {
+			$row = $base + array(
+				'target_id' => $pair[0],
+				'source_id' => $pair[1],
+			);
+			$wpdb->insert( $table, $row ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		$this->dismiss(
+			'POST',
+			array(
+				'source_id' => $ids['E'],
+				'target_id' => $ids['C'],
+			)
+		);
+		$gone = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE target_id = %d AND source_id = %d", $ids['C'], $ids['E'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$this->assertSame( 0, (int) $gone );
+		$left = $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$this->assertSame( 2, (int) $left );
+	}
+
+	public function test_refusals_store_nothing(): void {
+		$ids    = LinkingFixture::create();
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		$other  = self::factory()->post->create(
+			array(
+				'post_status' => 'publish',
+				'post_author' => $author,
+			)
+		);
+		$pair   = array(
+			'source_id' => $ids['E'],
+			'target_id' => $ids['D'],
+		);
+		$cases  = array(
+			array( 'logged out', 0, 401, $pair ),
+			array( 'subscriber', self::factory()->user->create( array( 'role' => 'subscriber' ) ), 403, $pair ),
+			array(
+				'another author',
+				self::factory()->user->create( array( 'role' => 'author' ) ),
+				403,
+				array(
+					'source_id' => $other,
+					'target_id' => $ids['D'],
+				),
+			),
+		);
+		foreach ( $cases as list( $label, $user, $status, $params ) ) {
+			wp_set_current_user( $user );
+			foreach ( array( 'POST', 'DELETE' ) as $method ) {
+				$this->assertSame( $status, $this->dismiss( $method, $params )->get_status(), $label . ' ' . $method );
+			}
+		}
+		$this->assertSame( '', get_post_meta( $ids['E'], '_perflinking_dismissed', true ) );
+		$this->assertSame( '', get_post_meta( $other, '_perflinking_dismissed', true ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$missing_source = array(
+			'source_id' => 999999,
+			'target_id' => $ids['D'],
+		);
+		$this->assertSame( 404, $this->dismiss( 'POST', $missing_source )->get_status() );
+		$missing_target = array(
+			'source_id' => $ids['E'],
+			'target_id' => 999999,
+		);
+		$this->assertSame( 404, $this->dismiss( 'POST', $missing_target )->get_status() );
+		register_post_type( 'perf_hidden', array( 'public' => false ) );
+		$hidden = self::factory()->post->create( array( 'post_type' => 'perf_hidden' ) );
+		$this->assertSame(
+			404,
+			$this->dismiss(
+				'POST',
+				array(
+					'source_id' => $hidden,
+					'target_id' => $ids['D'],
+				)
+			)->get_status()
+		);
+		$this->assertSame( '', get_post_meta( $ids['E'], '_perflinking_dismissed', true ) );
+		$this->assertSame( '', get_post_meta( $hidden, '_perflinking_dismissed', true ) );
+	}
 }

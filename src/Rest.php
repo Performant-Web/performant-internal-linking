@@ -20,6 +20,11 @@ final class Rest {
 	const NAMESPACE = 'performant-linking/v1';
 
 	/**
+	 * Most dismissed targets kept per source (SPEC §8 F3).
+	 */
+	const DISMISSED_LIMIT = 200;
+
+	/**
 	 * Hook the routes.
 	 */
 	public static function register(): void {
@@ -46,6 +51,29 @@ final class Rest {
 				)
 			);
 		}
+		register_rest_route(
+			self::NAMESPACE,
+			'/dismiss',
+			array(
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( self::class, 'dismiss' ),
+					'permission_callback' => array( self::class, 'can_edit_source' ),
+					'args'                => array(
+						'source_id' => self::id_arg(),
+						'target_id' => self::id_arg(),
+					),
+				),
+				array(
+					'methods'             => 'DELETE',
+					'callback'            => array( self::class, 'clear_dismissed' ),
+					'permission_callback' => array( self::class, 'can_edit_source' ),
+					'args'                => array(
+						'source_id' => self::id_arg(),
+					),
+				),
+			)
+		);
 		register_rest_route(
 			self::NAMESPACE,
 			'/post-settings',
@@ -78,14 +106,95 @@ final class Rest {
 	 * @return bool|\WP_Error
 	 */
 	public static function can_edit_post( $request ) {
+		return self::may_edit( (int) $request['post_id'] );
+	}
+
+	/**
+	 * Permission for the dismissal routes: the editor of the source post.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 * @return bool|\WP_Error
+	 */
+	public static function can_edit_source( $request ) {
+		return self::may_edit( (int) $request['source_id'] );
+	}
+
+	/**
+	 * Logged out is 401, a missing or untracked post is 404, and otherwise the user's edit_post right.
+	 *
+	 * @param int $post_id The post.
+	 * @return bool|\WP_Error
+	 */
+	private static function may_edit( int $post_id ) {
 		if ( ! is_user_logged_in() ) {
 			return false;
 		}
-		$post = get_post( (int) $request['post_id'] );
+		$post = get_post( $post_id );
 		if ( ! $post || ! in_array( $post->post_type, Posts::tracked_types(), true ) ) {
 			return new \WP_Error( 'perflinking_not_found', __( 'That post is not tracked.', 'performant-internal-linking' ), array( 'status' => 404 ) );
 		}
 		return current_user_can( 'edit_post', $post->ID );
+	}
+
+	/**
+	 * POST /dismiss: the target is never suggested for the source again, and the stored result for that pair
+	 * goes. The list keeps the newest 200; a target already in it stays where it is.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function dismiss( $request ) {
+		global $wpdb;
+		$source_id = max( 1, (int) $request['source_id'] );
+		$target_id = max( 1, (int) $request['target_id'] );
+		if ( ! get_post( $target_id ) ) {
+			return new \WP_Error( 'perflinking_not_found', __( 'That post is not found.', 'performant-internal-linking' ), array( 'status' => 404 ) );
+		}
+		$list = self::dismissed_ids( $source_id );
+		if ( ! in_array( $target_id, $list, true ) ) {
+			$list[] = $target_id;
+			$list   = array_slice( $list, -self::DISMISSED_LIMIT );
+			update_post_meta( $source_id, '_perflinking_dismissed', $list );
+		}
+		$table = esc_sql( Lifecycle::table( 'suggestions' ) );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE target_id = %d AND source_id = %d", $target_id, $source_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return new \WP_REST_Response( array( 'dismissed' => count( $list ) ), 200 );
+	}
+
+	/**
+	 * DELETE /dismiss: the source's dismissed targets are restored.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 * @return \WP_REST_Response
+	 */
+	public static function clear_dismissed( $request ): \WP_REST_Response {
+		delete_post_meta( max( 1, (int) $request['source_id'] ), '_perflinking_dismissed' );
+		return new \WP_REST_Response( array( 'dismissed' => 0 ), 200 );
+	}
+
+	/**
+	 * The dismissed target ids of a post, oldest first.
+	 *
+	 * @param int $post_id The source post.
+	 * @return list<int>
+	 */
+	private static function dismissed_ids( int $post_id ): array {
+		$stored = get_post_meta( $post_id, '_perflinking_dismissed', true );
+		return is_array( $stored ) ? array_values( array_map( 'intval', $stored ) ) : array();
+	}
+
+	/**
+	 * A required positive integer id argument.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private static function id_arg(): array {
+		return array(
+			'required'          => true,
+			'type'              => 'integer',
+			'minimum'           => 1,
+			'sanitize_callback' => 'absint',
+		);
 	}
 
 	/**
