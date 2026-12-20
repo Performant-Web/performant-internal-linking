@@ -11,7 +11,10 @@ use Performant\InternalLinking\Jobs\Drain;
 use Performant\InternalLinking\Jobs\Runner;
 use Performant\InternalLinking\Jobs\Store;
 use Performant\InternalLinking\Lifecycle;
+use Performant\InternalLinking\Settings;
 use Performant\InternalLinking\State;
+use Performant\InternalLinking\Suggest\Ranker;
+use Performant\InternalLinking\Text\Normalizer;
 use Performant\InternalLinking\Status;
 use Performant\InternalLinking\Tests\Fixtures\LinkingFixture;
 use WP_REST_Request;
@@ -42,6 +45,9 @@ class RestTest extends WP_UnitTestCase {
 		delete_option( 'perflinking_built' );
 		delete_option( 'perflinking_job_index' );
 		delete_option( 'perflinking_job_scan' );
+		delete_option( Settings::OPTION );
+		delete_option( 'perflinking_keep_data' );
+		Settings::flush();
 		Status::reset_memo();
 	}
 
@@ -436,5 +442,58 @@ class RestTest extends WP_UnitTestCase {
 		$ids = $this->indexed();
 		delete_option( 'perflinking_built' );
 		$this->assert_refused( $this->scan( $ids['C'] ), 409, 'perflinking_no_index' );
+	}
+
+	private function settings( array $body ) {
+		$request = new WP_REST_Request( 'POST', '/performant-linking/v1/settings' );
+		$request->set_header( 'content-type', 'application/json' );
+		$request->set_body( wp_json_encode( $body ) );
+		return rest_get_server()->dispatch( $request );
+	}
+
+	public function test_settings_partial_save_and_empty_body(): void {
+		Settings::flush();
+		$stored = array(
+			'excluded_types' => array( 'page' ),
+			'ignored'        => array( 'x' ),
+		);
+		update_option( Settings::OPTION, $stored, false );
+		Settings::flush();
+		$response = $this->settings( array( 'link_limit' => 5 ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 5, $response->get_data()['link_limit'] );
+		$this->assertSame( array( 'page' ), $response->get_data()['excluded_types'] );
+		$this->assertSame( array( 'x' ), $response->get_data()['ignored'] );
+
+		$empty = $this->settings( array() );
+		$this->assertSame( 400, $empty->get_status() );
+		$this->assertSame( 'Nothing to save.', $empty->get_data()['message'] );
+	}
+
+	public function test_settings_keep_data_on_and_off(): void {
+		$this->assertSame( 200, $this->settings( array( 'keep_data' => true ) )->get_status() );
+		$this->assertSame( '1', (string) get_option( 'perflinking_keep_data' ) );
+		$this->assertFalse( $this->settings( array( 'keep_data' => false ) )->get_data()['keep_data'] );
+		$this->assertFalse( get_option( 'perflinking_keep_data' ) );
+	}
+
+	public function test_settings_permissions(): void {
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->settings( array( 'link_limit' => 5 ) )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->settings( array( 'link_limit' => 5 ) )->get_status() );
+	}
+
+	public function test_ignored_phrase_stops_a_suggestion(): void {
+		$ids = $this->indexed();
+		Drain::run();
+		$run = static function () use ( $ids ) {
+			$source = get_post( $ids['E'] );
+			$result = ( new Ranker( new Normalizer( 'en_US' ) ) )->suggest( $source, array( '' => $source->post_content ) );
+			return array_map( 'intval', array_column( $result['suggestions'], 'target_id' ) );
+		};
+		$this->assertContains( $ids['D'], $run() );
+		$this->assertSame( 200, $this->settings( array( 'ignored' => array( 'shipping policy' ) ) )->get_status() );
+		$this->assertNotContains( $ids['D'], $run() );
 	}
 }

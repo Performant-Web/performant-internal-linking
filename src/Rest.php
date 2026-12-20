@@ -88,6 +88,15 @@ final class Rest {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/settings',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( self::class, 'save_settings' ),
+				'permission_callback' => array( self::class, 'can' ),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/post-settings',
 			array(
 				'methods'             => 'POST',
@@ -207,6 +216,17 @@ final class Rest {
 			'minimum'           => 1,
 			'sanitize_callback' => 'absint',
 		);
+	}
+
+	/**
+	 * POST /settings: the Settings tab and "Keep data". Only the arguments given change.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function save_settings( $request ) {
+		$saved = Settings::save( (array) $request->get_json_params() + (array) $request->get_body_params() );
+		return is_wp_error( $saved ) ? $saved : new \WP_REST_Response( $saved, 200 );
 	}
 
 	/**
