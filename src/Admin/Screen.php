@@ -103,7 +103,38 @@ final class Screen {
 			<nav class="nav-tab-wrapper">
 				<a href="<?php echo esc_url( admin_url( 'tools.php?page=' . self::SLUG . '&tab=links' ) ); ?>" class="nav-tab nav-tab-active"><?php echo esc_html__( 'Links', 'performant-internal-linking' ); ?></a>
 			</nav>
+			<?php self::links_tab( $built ); ?>
 		</div>
 		<?php
+	}
+
+	/**
+	 * The Links tab: the table once an index exists (before that, the status header is the empty state).
+	 *
+	 * @param bool $built Whether the first inventory has run.
+	 */
+	private static function links_tab( bool $built ): void {
+		if ( ! $built ) {
+			return;
+		}
+		$table = self::links_table( wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification -- a read-only view; every value is cleaned in LinksTable.
+		$table->prepare_items();
+		$heading = $table->heading();
+		if ( '' !== $heading ) {
+			echo '<h2>' . esc_html( $heading ) . ' <a class="button button-small" href="' . esc_url( $table->url() ) . '">' . esc_html__( 'Show all posts', 'performant-internal-linking' ) . '</a></h2>';
+		}
+		$table->render();
+	}
+
+	/**
+	 * The Links tab's table for a request. WP_List_Table is loaded here because core leaves it out of most requests.
+	 *
+	 * @param array<string,mixed> $request Unslashed query arguments.
+	 */
+	public static function links_table( array $request ): LinksTable {
+		if ( ! class_exists( 'WP_List_Table' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+		}
+		return new LinksTable( $request );
 	}
 }

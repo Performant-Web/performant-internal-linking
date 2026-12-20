@@ -18,3 +18,4 @@ Performant Internal Linking is in development and not yet released.
 = 0.1.0 =
 * In development.
 * New: the Tools → Internal Linking screen, with the status header and a Build index button that shows progress and can be cancelled.
+* New: the Links tab lists every post with its links in and out, with views for orphans, posts with no links out, left out and not read, a type filter, title search and sorting.
