@@ -30,6 +30,7 @@ final class Plugin {
 
 		Lifecycle::register();
 		Jobs\Runner::init();
+		Jobs\IndexJob::register();
 		Index\Posts::init();
 		// Read from the autoloaded options so an absent flag costs no query (SPEC §10); the flag is saved autoloaded.
 		$autoloaded = wp_load_alloptions();
