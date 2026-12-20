@@ -40,6 +40,9 @@ final class Phrases {
 		foreach ( array_slice( self::keywords( $post->ID ), 0, 10 ) as $keyword ) {
 			$candidates[] = array( 'keyword', $n->terms( $keyword ), 1, 6 );
 		}
+		foreach ( self::seo_keywords( $post->ID ) as $keyword ) {
+			$candidates[] = array( 'seo', $n->terms( $keyword ), 1, 6 );
+		}
 		$candidates[] = array( 'title', array_slice( $n->terms( $post->post_title ), 0, 10 ), 2, 10 );
 		foreach ( array_slice( $headings, 0, 20 ) as $heading ) {
 			$candidates[] = array( 'heading', $n->terms( (string) $heading ), 2, 6 );
@@ -115,6 +118,38 @@ final class Phrases {
 	private static function keywords( int $post_id ): array {
 		$value = get_post_meta( $post_id, '_perflinking_keywords', true );
 		return is_array( $value ) ? array_values( array_filter( $value, 'is_string' ) ) : array();
+	}
+
+	/**
+	 * The SEO plugins' focus keywords, read only: Yoast SEO's first, then Rank Math's, each split at commas.
+	 * A part repeated (ignoring case) is dropped, and 5 parts at most are kept. Nothing is written to either key.
+	 *
+	 * @param int $post_id The post.
+	 * @return list<string>
+	 */
+	private static function seo_keywords( int $post_id ): array {
+		$parts = array();
+		foreach ( array( '_yoast_wpseo_focuskw', 'rank_math_focus_keyword' ) as $key ) {
+			$value = get_post_meta( $post_id, $key, true );
+			if ( is_string( $value ) ) {
+				$parts = array_merge( $parts, explode( ',', $value ) );
+			}
+		}
+		$seen     = array();
+		$keywords = array();
+		foreach ( $parts as $part ) {
+			$part   = trim( $part );
+			$folded = mb_strtolower( $part );
+			if ( '' === $part || isset( $seen[ $folded ] ) ) {
+				continue;
+			}
+			$seen[ $folded ] = true;
+			$keywords[]      = $part;
+			if ( count( $keywords ) === 5 ) {
+				break;
+			}
+		}
+		return $keywords;
 	}
 
 	/**

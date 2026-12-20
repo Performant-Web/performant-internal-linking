@@ -104,7 +104,7 @@ class IndexerTest extends WP_UnitTestCase {
 		$this->assertSame( '0', $this->row( 'E' )['out_internal'] );
 		$this->assertSame( '1', $this->row( 'E' )['out_external'] );
 		$this->assertSame( array( 'keyword:pruning rose', 'title:rose pruning guide' ), $this->phrases( 'A' ) );
-		$this->assertSame( array( 'heading:turning heap weekly' ), $this->phrases( 'C' ) );
+		$this->assertSame( array( 'seo:compost heap', 'heading:turning heap weekly' ), $this->phrases( 'C' ) );
 		$this->assertSame( array(), $this->phrases( 'F' ) );
 		$this->assertCount( 3, $this->phrases( 'B' ) );
 		foreach ( $this->ids as $key => $id ) {
