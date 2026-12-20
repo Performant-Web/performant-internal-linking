@@ -31,6 +31,11 @@ final class Plugin {
 		Lifecycle::register();
 		Jobs\Runner::init();
 		Index\Posts::init();
+		// Read from the autoloaded options so an absent flag costs no query (SPEC §10); the flag is saved autoloaded.
+		$autoloaded = wp_load_alloptions();
+		if ( '1' === (string) ( $autoloaded['perflinking_built'] ?? '' ) ) {
+			add_action( Jobs\Runner::PREFIX . Jobs\Drain::NAME, array( Jobs\Drain::class, 'run' ) );
+		}
 
 		/**
 		 * Fires once the plugin has booted.
