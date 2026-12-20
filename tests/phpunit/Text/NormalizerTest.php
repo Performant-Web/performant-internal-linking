@@ -39,7 +39,9 @@ class NormalizerTest extends WP_UnitTestCase {
 		$n = $this->en();
 		$this->assertSame( array( 'rose', 'pruning', 'guide' ), $n->terms( 'Rose Pruning Guide' ) );
 		$this->assertSame( array( 'choose', 'best', 'secateur', 'garden' ), $n->terms( 'How to Choose the Best Secateurs for Your Garden' ) );
-		$this->assertSame( array( 'members', 'rose', 'note' ), $n->terms( 'Members&#8217; Rose Notes' ) );
+		$this->assertSame( array( 'member', 'rose', 'note' ), $n->terms( 'Members&#8217; Rose Notes' ) );
+		$this->assertSame( array( 'rose', 'cafe' ), $n->terms( "Roses\u{2019} Café\u{2019}s" ) );
+		$this->assertSame( array(), $n->terms( "it's" ) );
 		$this->assertSame( array( 'us' ), $n->terms( 'about us' ) );
 		$this->assertSame( array( 'cafe', 'creme' ), $n->terms( 'Café Crème' ) );
 		$this->assertSame( array( str_repeat( 'a', 40 ) ), $n->terms( str_repeat( 'a', 45 ) ) );
@@ -62,6 +64,12 @@ class NormalizerTest extends WP_UnitTestCase {
 		$n = new Normalizer( 'de_DE' );
 		remove_filter( 'perflinking_stop_words', $filter );
 		$this->assertSame( array( 'rosen', 'garten' ), $n->terms( 'Rosen und die Gärten' ) );
+	}
+
+	public function test_other_locale_cuts_at_40_and_keeps_plurals(): void {
+		$n = new Normalizer( 'de_DE' );
+		$this->assertSame( array( str_repeat( 'a', 40 ) ), $n->terms( str_repeat( 'a', 45 ) ) );
+		$this->assertSame( array( 'rosen' ), $n->terms( 'Rosen' ) );
 	}
 
 	public function test_segments_split_sentences(): void {
@@ -96,7 +104,14 @@ class NormalizerTest extends WP_UnitTestCase {
 
 	public function test_word_count_and_invalid_utf8(): void {
 		$this->assertSame( 8, $this->en()->word_count( 'Good pruning of roses starts with sharp tools.' ) );
-		$this->assertContains( 'rose', $this->en()->terms( "ro\xFFses roses" ) );
-		$this->assertNotEmpty( $this->en()->segments( "good \xFF pruning" ) );
+		$this->assertSame( array( 'ro', 'ses', 'rose' ), $this->en()->terms( "ro\xFFses roses" ) );
+		// mb_scrub() turns the bad byte into "?", which ends a segment.
+		$run  = "good \xFF pruning";
+		$segs = $this->en()->segments( $run );
+		$this->assertSame( array( array( 'good' ), array( 'pruning' ) ), array_map( fn( $s ) => array_column( $s, 'term' ), $segs ) );
+		$scrubbed = mb_scrub( $run );
+		$this->assertSame( array( 0, 4 ), array( $segs[0][0]['start'], $segs[0][0]['end'] ) );
+		$this->assertSame( array( 7, 14 ), array( $segs[1][0]['start'], $segs[1][0]['end'] ) );
+		$this->assertSame( 'pruning', substr( $scrubbed, 7, 7 ) );
 	}
 }
