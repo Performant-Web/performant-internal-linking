@@ -20,6 +20,13 @@ final class Plugin {
 	private static bool $booted = false;
 
 	/**
+	 * The capability every screen and route needs (SPEC §8).
+	 */
+	public static function capability(): string {
+		return (string) apply_filters( 'perflinking_capability', 'manage_options' );
+	}
+
+	/**
 	 * Hook everything up, once.
 	 */
 	public static function boot(): void {
@@ -32,6 +39,7 @@ final class Plugin {
 		Jobs\Runner::init();
 		Jobs\IndexJob::register();
 		Index\Posts::init();
+		Rest::register();
 		// Read from the autoloaded options so an absent flag costs no query (SPEC §10); the flag is saved autoloaded.
 		$autoloaded = wp_load_alloptions();
 		if ( '1' === (string) ( $autoloaded['perflinking_built'] ?? '' ) ) {
