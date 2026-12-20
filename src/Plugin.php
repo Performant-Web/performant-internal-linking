@@ -30,6 +30,7 @@ final class Plugin {
 
 		Lifecycle::register();
 		Jobs\Runner::init();
+		Index\Posts::init();
 
 		/**
 		 * Fires once the plugin has booted.
