@@ -36,4 +36,5 @@ require_once __DIR__ . '/src/Autoloader.php';
 Performant\InternalLinking\Autoloader::register( __DIR__ . '/src' );
 
 register_activation_hook( __FILE__, array( Performant\InternalLinking\Lifecycle::class, 'activate' ) );
+register_deactivation_hook( __FILE__, array( Performant\InternalLinking\Jobs\Runner::class, 'deactivate' ) );
 add_action( 'plugins_loaded', array( Performant\InternalLinking\Plugin::class, 'boot' ) );
