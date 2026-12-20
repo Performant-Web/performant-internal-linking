@@ -31,7 +31,7 @@ final class EventLog {
 	/**
 	 * Add an entry. The message is cut to 200 characters; ids are stored as integers.
 	 *
-	 * @param string         $type    One of: index_run, post_failed, search, insert, undo, job_error.
+	 * @param string         $type    One of: index_run, index_failed, post_failed, search, insert, undo, job_error.
 	 * @param string         $message A short fixed message, never post content.
 	 * @param array<int,int> $ids     Post ids the entry is about.
 	 */
