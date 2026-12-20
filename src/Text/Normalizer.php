@@ -45,7 +45,7 @@ class Normalizer {
 		$this->stop    = array();
 		foreach ( is_array( $words ) ? $words : array() as $word ) {
 			foreach ( $this->split( (string) $word ) as $part ) {
-				$this->stop[ $part[0] ] = true;
+				$this->stop[ $part ] = true;
 			}
 		}
 	}
@@ -118,40 +118,33 @@ class Normalizer {
 	}
 
 	/**
-	 * Lower-cases, removes accents, splits at non-letters. Each part notes whether it held an apostrophe.
+	 * Lower-cases, removes accents and apostrophes, splits at non-letters and digits.
+	 *
+	 * Apostrophes go first, so "members’" becomes "members" and then takes the plural rule like any word.
 	 *
 	 * @param string $text Valid UTF-8.
-	 * @return array<int, array{0: string, 1: bool}> Word and whether it had an apostrophe.
+	 * @return string[] Words, lower-case, without accents or apostrophes.
 	 */
 	private function split( string $text ): array {
-		$text  = remove_accents( mb_strtolower( $text ) );
-		$parts = preg_split( '/[^\p{L}\p{N}\'\x{2019}]+/u', $text, -1, PREG_SPLIT_NO_EMPTY );
-		$parts = false === $parts ? array() : $parts;
-		$out   = array();
-		foreach ( $parts as $part ) {
-			$plain = str_replace( array( "'", "\u{2019}" ), '', $part );
-			if ( '' !== $plain ) {
-				$out[] = array( $plain, $plain !== $part );
-			}
-		}
-		return $out;
+		$text  = str_replace( array( "'", "\u{2019}" ), '', remove_accents( mb_strtolower( $text ) ) );
+		$parts = preg_split( '/[^\p{L}\p{N}]+/u', $text, -1, PREG_SPLIT_NO_EMPTY );
+		return false === $parts ? array() : $parts;
 	}
 
 	/**
-	 * Applies the cut, filler words and plural rule to split words.
+	 * Applies the cut, filler words and, for English, the plural rule to split words.
 	 *
-	 * @param array<int, array{0: string, 1: bool}> $words From split().
+	 * @param string[] $words From split().
 	 * @return string[]
 	 */
 	private function to_terms( array $words ): array {
 		$terms = array();
-		foreach ( $words as list( $word, $had_apostrophe ) ) {
+		foreach ( $words as $word ) {
 			$word = mb_substr( $word, 0, self::MAX_WORD );
 			if ( isset( $this->stop[ $word ] ) ) {
 				continue;
 			}
-			// A possessive such as "members'" is left as written: it is not a plain plural.
-			$terms[] = $this->english && ! $had_apostrophe ? $this->singular( $word ) : $word;
+			$terms[] = $this->english ? $this->singular( $word ) : $word;
 		}
 		return $terms;
 	}
