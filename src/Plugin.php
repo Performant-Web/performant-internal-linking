@@ -38,6 +38,7 @@ final class Plugin {
 		Lifecycle::register();
 		Jobs\Runner::init();
 		Jobs\IndexJob::register();
+		Jobs\ScanJob::register();
 		Index\Posts::init();
 		Rest::register();
 		if ( is_admin() ) {

@@ -9,6 +9,7 @@ namespace Performant\InternalLinking\Tests;
 
 use Performant\InternalLinking\Jobs\Drain;
 use Performant\InternalLinking\Jobs\Runner;
+use Performant\InternalLinking\Jobs\Store;
 use Performant\InternalLinking\Lifecycle;
 use Performant\InternalLinking\State;
 use Performant\InternalLinking\Status;
@@ -372,5 +373,68 @@ class RestTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( '', get_post_meta( $ids['E'], '_perflinking_dismissed', true ) );
 		$this->assertSame( '', get_post_meta( $hidden, '_perflinking_dismissed', true ) );
+	}
+
+	private function scan( int $target_id ) {
+		$request = new WP_REST_Request( 'POST', '/performant-linking/v1/scan' );
+		$request->set_param( 'target_id', $target_id );
+		return rest_get_server()->dispatch( $request );
+	}
+
+	private function assert_refused( $response, int $status, string $code ): void {
+		$this->assertSame( $status, $response->get_status() );
+		$this->assertSame( $code, $response->get_data()['code'] );
+	}
+
+	public function test_scan_starts_and_a_second_search_or_index_is_busy(): void {
+		$ids      = $this->indexed();
+		$response = $this->scan( $ids['C'] );
+		$this->assertSame( 202, $response->get_status() );
+		$this->assertSame( array( 'started' => true ), $response->get_data() );
+		$this->assertTrue( Runner::is_running( 'scan' ) );
+		$this->assertSame( $ids['C'], $this->call( 'GET', '/status' )->get_data()['scan']['target_id'] );
+
+		$this->assert_refused( $this->scan( $ids['C'] ), 409, 'perflinking_busy' );
+		$this->assert_refused( $this->call( 'POST', '/index' ), 409, 'perflinking_busy' );
+	}
+
+	public function test_scan_for_a_target_just_left_out_reads_nothing(): void {
+		$ids = $this->indexed();
+		$this->assertSame( 200, $this->save( $ids['C'], array( 'left_out' => true ) )->get_status() );
+		$response = $this->scan( $ids['C'] );
+		$this->assert_refused( $response, 409, 'perflinking_nothing_to_match' );
+		$this->assertTrue( $response->get_data()['data']['left_out'] );
+		$this->assertFalse( Runner::is_running( 'scan' ) );
+		$this->assertSame( array(), Store::load( 'scan' )['state'] );
+	}
+
+	public function test_scan_for_a_target_with_no_phrases(): void {
+		$ids = $this->indexed();
+		// G, "Tool Care", has a two-word title; D's "Shipping Policy" too. A one-word title: make one.
+		$id = self::factory()->post->create(
+			array(
+				'post_status' => 'publish',
+				'post_title'  => 'Mulch',
+			)
+		);
+		$this->call( 'POST', '/index' );
+		Runner::run_to_end( 'index' );
+		$response = $this->scan( $id );
+		$this->assert_refused( $response, 409, 'perflinking_nothing_to_match' );
+		$this->assertFalse( $response->get_data()['data']['left_out'] );
+		$this->assertSame( 404, $this->scan( $ids['H'] )->get_status() );
+	}
+
+	public function test_scan_needs_the_capability(): void {
+		$ids = $this->indexed();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->scan( $ids['C'] )->get_status() );
+		$this->assertFalse( Runner::is_running( 'scan' ) );
+	}
+
+	public function test_scan_before_any_index(): void {
+		$ids = $this->indexed();
+		delete_option( 'perflinking_built' );
+		$this->assert_refused( $this->scan( $ids['C'] ), 409, 'perflinking_no_index' );
 	}
 }
