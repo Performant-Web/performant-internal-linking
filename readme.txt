@@ -17,3 +17,4 @@ Performant Internal Linking is in development and not yet released.
 
 = 0.1.0 =
 * In development.
+* New: the Tools → Internal Linking screen, with the status header and a Build index button that shows progress and can be cancelled.
