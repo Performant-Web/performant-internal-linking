@@ -10,6 +10,8 @@ namespace Performant\InternalLinking;
 use Performant\InternalLinking\Index\Posts;
 use Performant\InternalLinking\Jobs\IndexJob;
 use Performant\InternalLinking\Jobs\Runner;
+use Performant\InternalLinking\Jobs\ScanJob;
+use Performant\InternalLinking\Suggest\InboundScan;
 
 /**
  * Index start, cancel and status. Every route needs the plugin capability (CORE C4); a missing or bad
@@ -51,6 +53,16 @@ final class Rest {
 				)
 			);
 		}
+		register_rest_route(
+			self::NAMESPACE,
+			'/scan',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( self::class, 'start_scan' ),
+				'permission_callback' => array( self::class, 'can' ),
+				'args'                => array( 'target_id' => self::id_arg() ),
+			)
+		);
 		register_rest_route(
 			self::NAMESPACE,
 			'/dismiss',
@@ -325,6 +337,20 @@ final class Rest {
 	}
 
 	/**
+	 * POST /scan: start the search for the posts that could link to a target (SPEC §8 F5).
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function start_scan( $request ) {
+		$started = InboundScan::start( (int) $request['target_id'] );
+		if ( is_wp_error( $started ) ) {
+			return $started;
+		}
+		return new \WP_REST_Response( array( 'started' => true ), 202 );
+	}
+
+	/**
 	 * POST /jobs/cancel.
 	 */
 	public static function cancel(): \WP_REST_Response {
@@ -344,7 +370,7 @@ final class Rest {
 	 */
 	public static function status(): \WP_REST_Response {
 		$index = Runner::status( IndexJob::NAME );
-		$scan  = Runner::status( 'scan' );
+		$scan  = Runner::status( ScanJob::NAME );
 		return new \WP_REST_Response(
 			array(
 				'built'  => '1' === (string) get_option( 'perflinking_built' ),
@@ -356,8 +382,9 @@ final class Rest {
 					'last_error' => $index['last_error'],
 				),
 				'scan'   => array(
-					'running'  => $scan['running'],
-					'progress' => $scan['progress'],
+					'running'   => $scan['running'],
+					'progress'  => $scan['progress'],
+					'target_id' => (int) ( Jobs\Store::load( ScanJob::NAME )['state']['target_id'] ?? 0 ),
 				),
 			),
 			200

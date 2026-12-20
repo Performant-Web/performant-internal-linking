@@ -96,6 +96,66 @@ final class Ranker {
 	}
 
 	/**
+	 * The best match for one target in one source's texts, with F3 drop rules 2 (a link in the texts to the
+	 * target's permalink) and 4 (ignored phrases). The search for a target (F5) uses this, so matching is the
+	 * same code everywhere (SPEC §9). The caller has applied the rules it can in SQL.
+	 *
+	 * @param array<string, string> $texts     Key to HTML.
+	 * @param int                   $target_id The target.
+	 * @return array{source: string, score: int, anchor: string, before: string, after: string}|null
+	 */
+	public function best_for_target( array $texts, int $target_id ): ?array {
+		$extractor = new Extractor();
+		$extracted = array();
+		$hrefs     = array();
+		foreach ( $texts as $key => $html ) {
+			$one         = $extractor->extract( (string) $html );
+			$hrefs       = array_merge( $hrefs, $one['links'] );
+			$extracted[] = array(
+				'key'  => (string) $key,
+				'runs' => $one['runs'],
+			);
+		}
+		$found = $this->matcher->match( $extracted, $target_id )['matches'];
+		if ( ! $found || $this->linked_urls( array( $target_id ), $this->internal( $hrefs ) ) ) {
+			return null;
+		}
+		$ignore = $this->ignored();
+		$kept   = array_filter(
+			$found,
+			static function ( $hit ) use ( $ignore, $target_id ) {
+				return (int) $hit['target_id'] === $target_id
+					&& ! in_array( $hit['phrase'], $ignore, true )
+					&& ! in_array( $hit['terms'], $ignore, true );
+			}
+		);
+		$best   = $this->best( array_values( $kept ), array_keys( $texts ) );
+		if ( ! $best ) {
+			return null;
+		}
+		$html = (string) ( $texts[ $best[0]['key'] ] ?? '' );
+		return array(
+			'source' => (string) $best[0]['source'],
+			'score'  => (int) $best[0]['score'],
+			'anchor' => (string) $best[0]['anchor'],
+		) + $this->context( $html, $best[0] );
+	}
+
+	/**
+	 * The text around a match: 60 characters each side.
+	 *
+	 * @param string               $html  The text the match is in.
+	 * @param array<string, mixed> $hit  The match.
+	 * @return array{before: string, after: string}
+	 */
+	private function context( string $html, array $hit ): array {
+		return array(
+			'before' => mb_substr( $this->plain( substr( $html, 0, $hit['start'] ) ), -self::CONTEXT ),
+			'after'  => mb_substr( $this->plain( substr( $html, $hit['end'] ) ), 0, self::CONTEXT ),
+		);
+	}
+
+	/**
 	 * The hrefs that point into this site.
 	 *
 	 * @param string[] $hrefs Every href in the texts.
@@ -313,12 +373,11 @@ final class Ranker {
 				'source'    => $match['source'],
 				'score'     => $match['score'],
 				'anchor'    => $match['anchor'],
-				'before'    => mb_substr( $this->plain( substr( $html, 0, $match['start'] ) ), -self::CONTEXT ),
-				'after'     => mb_substr( $this->plain( substr( $html, $match['end'] ) ), 0, self::CONTEXT ),
-				'in_links'  => (int) $match['row']['in_links'],
-				'key'       => $match['key'],
-				'start'     => $match['start'],
-				'end'       => $match['end'],
+			) + $this->context( $html, $match ) + array(
+				'in_links' => (int) $match['row']['in_links'],
+				'key'      => $match['key'],
+				'start'    => $match['start'],
+				'end'      => $match['end'],
 			);
 		}
 		return $out;
