@@ -35,4 +35,5 @@ if ( ! Performant\InternalLinking\Requirements::are_met( PHP_VERSION, get_blogin
 require_once __DIR__ . '/src/Autoloader.php';
 Performant\InternalLinking\Autoloader::register( __DIR__ . '/src' );
 
+register_activation_hook( __FILE__, array( Performant\InternalLinking\Lifecycle::class, 'activate' ) );
 add_action( 'plugins_loaded', array( Performant\InternalLinking\Plugin::class, 'boot' ) );
