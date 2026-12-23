@@ -43,6 +43,7 @@ final class Plugin {
 		Rest::register();
 		if ( is_admin() ) {
 			Admin\Screen::register();
+			add_filter( 'debug_information', array( Status\Diagnostics::class, 'site_health' ) );
 		}
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 'performant-linking', Cli::class );

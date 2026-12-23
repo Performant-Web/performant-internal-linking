@@ -23,21 +23,29 @@ final class Status {
 	/**
 	 * Counts memoised for the request.
 	 *
-	 * @var array{tracked:int, queued:int, waiting:int, failed:int, orphans:int}|null
+	 * @var array{tracked:int, queued:int, waiting:int, failed:int, orphans:int, skipped:int}|null
 	 */
 	private static ?array $memo = null;
+
+	/**
+	 * Answers of has_row_at() for the request, so the screen and the diagnostics share one query each.
+	 *
+	 * @var array<string,bool>
+	 */
+	private static array $row_memo = array();
 
 	/**
 	 * Forget the memoised counts.
 	 */
 	public static function reset_memo(): void {
-		self::$memo = null;
+		self::$memo     = null;
+		self::$row_memo = array();
 	}
 
 	/**
 	 * The counts, from one query on the posts table.
 	 *
-	 * @return array{tracked:int, queued:int, waiting:int, failed:int, orphans:int}
+	 * @return array{tracked:int, queued:int, waiting:int, failed:int, orphans:int, skipped:int}
 	 */
 	public static function counts(): array {
 		if ( null !== self::$memo ) {
@@ -46,7 +54,7 @@ final class Status {
 		global $wpdb;
 		$table = Lifecycle::table( 'posts' );
 		$where = self::orphan_where();
-		$row   = $wpdb->get_row( "SELECT SUM(gone = 0) AS tracked, SUM(queued = 1) AS queued, SUM(queued = 1 AND gone = 0) AS waiting, SUM(state = 'failed' AND gone = 0) AS failed, SUM({$where}) AS orphans FROM {$table}", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row   = $wpdb->get_row( "SELECT SUM(gone = 0) AS tracked, SUM(queued = 1) AS queued, SUM(queued = 1 AND gone = 0) AS waiting, SUM(state = 'failed' AND gone = 0) AS failed, SUM(state = 'skipped' AND gone = 0) AS skipped, SUM({$where}) AS orphans FROM {$table}", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$row   = is_array( $row ) ? $row : array();
 
 		$memo       = array(
@@ -55,6 +63,7 @@ final class Status {
 			'waiting' => (int) ( $row['waiting'] ?? 0 ),
 			'failed'  => (int) ( $row['failed'] ?? 0 ),
 			'orphans' => (int) ( $row['orphans'] ?? 0 ),
+			'skipped' => (int) ( $row['skipped'] ?? 0 ),
 		);
 		self::$memo = $memo;
 		return $memo;
@@ -96,6 +105,7 @@ final class Status {
 			'waiting' => 0,
 			'failed'  => 0,
 			'orphans' => 0,
+			'skipped' => 0,
 		);
 
 		$line = self::stale_drain( $state, $counts )
@@ -229,7 +239,11 @@ final class Status {
 	 */
 	private static function has_row_at( string $table, int $offset ): bool {
 		global $wpdb;
-		return null !== $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM %i LIMIT 1 OFFSET %d', Lifecycle::table( $table ), $offset ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$key = $table . ':' . $offset;
+		if ( ! isset( self::$row_memo[ $key ] ) ) {
+			self::$row_memo[ $key ] = null !== $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM %i LIMIT 1 OFFSET %d', Lifecycle::table( $table ), $offset ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		return self::$row_memo[ $key ];
 	}
 
 	/**
