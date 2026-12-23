@@ -8,7 +8,27 @@ import { setPluginStatus } from '../utils/main-flow';
 // refusals: anonymous, a subscriber with their own valid nonce, and the administrator with a missing
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
-const REST: string[] = [];
+const REST: string[] = [
+	'/performant-linking/v1', // the namespace's index, which WordPress adds
+	'/performant-linking/v1/dismiss',
+	'/performant-linking/v1/index',
+	'/performant-linking/v1/jobs/cancel',
+	'/performant-linking/v1/post-settings',
+	'/performant-linking/v1/scan',
+	'/performant-linking/v1/settings',
+	'/performant-linking/v1/status',
+];
+// The routes that change something, and the one that only reads, as [ method, route ].
+const ROUTES: [ string, string ][] = [
+	[ 'POST', '/performant-linking/v1/index' ],
+	[ 'POST', '/performant-linking/v1/jobs/cancel' ],
+	[ 'GET', '/performant-linking/v1/status' ],
+	[ 'POST', '/performant-linking/v1/scan' ],
+	[ 'POST', '/performant-linking/v1/dismiss' ],
+	[ 'DELETE', '/performant-linking/v1/dismiss' ],
+	[ 'POST', '/performant-linking/v1/settings' ],
+	[ 'POST', '/performant-linking/v1/post-settings' ],
+];
 const AJAX: string[] = [];
 const ADMIN_POST: string[] = [];
 
@@ -26,8 +46,25 @@ test.describe( 'Org pain suite: our entry points', () => {
 		const response = await page.request.get( '/wp-admin/admin-ajax.php?action=e2e_security_probe' );
 		expect( response.status(), 'the security probe answers' ).toBe( 200 );
 		const found = ( await response.json() ) as Probe;
-		expect( found.rest, 'REST routes of ours (add them to this spec)' ).toEqual( REST );
+		expect( [ ...found.rest ].sort(), 'REST routes of ours (add them to this spec)' ).toEqual( [ ...REST ].sort() );
 		expect( found.ajax, 'admin-ajax actions of ours (add them to this spec)' ).toEqual( AJAX );
 		expect( found.admin_post, 'admin-post actions of ours (add them to this spec)' ).toEqual( ADMIN_POST );
+	} );
+
+	// Anonymous: no cookie, so no user; every route answers 401 and nothing runs. Through ?rest_route=, so
+	// the test does not depend on the site's permalinks.
+	for ( const [ method, route ] of ROUTES ) {
+		test( `${ method } ${ route } refuses an anonymous visitor`, async ( { browser, baseURL } ) => {
+			const visitor = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
+			const response = await visitor.request.fetch( `${ baseURL }/?rest_route=${ route }`, { method, data: { post_id: 1, source_id: 1, target_id: 2 } } );
+			expect( response.status() ).toBe( 401 );
+			await visitor.close();
+		} );
+	}
+
+	// The administrator's cookie with a wrong nonce is treated as logged out (WordPress ignores the cookie user).
+	test( 'POST /performant-linking/v1/index refuses the administrator with a wrong nonce', async ( { page } ) => {
+		const response = await page.request.post( '/?rest_route=/performant-linking/v1/index', { headers: { 'X-WP-Nonce': 'wrong-nonce' } } );
+		expect( [ 401, 403 ] ).toContain( response.status() );
 	} );
 } );

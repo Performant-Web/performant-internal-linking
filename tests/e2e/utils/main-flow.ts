@@ -2,8 +2,8 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import type { Admin, Editor, RequestUtils } from '@wordpress/e2e-test-utils-playwright';
 import { submitLoginForm } from './login';
 
-// The org pain suite's main flow (QUALITY §3): log in and edit a page in the block editor. The PR that
-// adds the plugin's screen sets OUR_SCREEN to its path (Tools → Internal Linking, §9), and the flow opens it too.
+// The org pain suite's main flow (QUALITY §3): log in, edit a page in the block editor and open our screen
+// (Tools → Internal Linking, SPEC §9). OUR_SCREEN is its path under /wp-admin/.
 export const PLUGIN = 'performant-internal-linking/performant-internal-linking';
 export const OUR_SCREEN: string | null = 'tools.php?page=performant-internal-linking';
 
@@ -37,7 +37,7 @@ export async function mainFlow( fixtures: Fixtures, ourScreen = true ): Promise<
 	await logIn( fixtures.browser );
 	await editPage( fixtures, `Main flow page ${ Date.now() }` );
 	if ( ourScreen && OUR_SCREEN ) {
-		const response = await fixtures.page.goto( OUR_SCREEN );
+		const response = await fixtures.page.goto( `/wp-admin/${ OUR_SCREEN }` );
 		expect( response?.status(), 'our screen loads' ).toBe( 200 );
 	}
 }

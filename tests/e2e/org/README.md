@@ -6,9 +6,9 @@ The shared end-to-end tests every Performant plugin runs. They encode the factor
 | --- | --- | --- |
 | `lifecycle.spec.ts` | activate → main flow → deactivate → uninstall with a clean `debug.log` and nothing left behind | present |
 | `no-nags.spec.ts` | no notices from us outside our own screens | present |
-| `menus.spec.ts` | only the menu entries SPEC declares (Tools → Internal Linking) | present; none until the screen exists |
+| `menus.spec.ts` | only the menu entries SPEC declares (Tools → Internal Linking) | present |
 | `no-outbound.spec.ts` | no outbound request from our files with default settings, and no front-end request to a host the site doesn't ask without us | present |
-| `security.spec.ts` | every entry point of ours refuses anonymous users, subscribers and missing or wrong nonces | present; no entry point yet, and a new one fails the spec until it is added |
+| `security.spec.ts` | every entry point of ours refuses anonymous users, subscribers and missing or wrong nonces | present; lists the eight REST routes, each refused for an anonymous visitor, and a new entry point fails the spec until it is added |
 | `autoload.spec.ts` | autoloaded options grow by at most 2 KB from before a first activation to after the main flow | present |
 | `frontend-zero.spec.ts` | no added front-end queries; time recorded, not gated (row 109) | present |
 | `textdomain.spec.ts` | no early text-domain loading notices in a non-English locale; our screen's heading translated | with the first screen |
