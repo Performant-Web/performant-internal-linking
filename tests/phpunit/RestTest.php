@@ -657,4 +657,18 @@ class RestTest extends WP_UnitTestCase {
 		clean_post_cache( $ids['E'] );
 		$this->assertSame( $before, get_post_field( 'post_content', $ids['E'], 'raw' ) );
 	}
+
+	public function test_undo_permissions_change_nothing(): void {
+		$ids    = LinkingFixture::create();
+		$run    = static function ( int $id ) {
+			return rest_get_server()->dispatch( new WP_REST_Request( 'POST', '/performant-linking/v1/changes/' . $id . '/undo' ) )->get_status();
+		};
+		$before = get_post_field( 'post_content', $ids['E'], 'raw' );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $run( 1 ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 404, $run( 999999 ) );
+		clean_post_cache( $ids['E'] );
+		$this->assertSame( $before, get_post_field( 'post_content', $ids['E'], 'raw' ) );
+	}
 }
