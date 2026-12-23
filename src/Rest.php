@@ -96,6 +96,26 @@ final class Rest {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/links',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( self::class, 'insert_link' ),
+				'permission_callback' => array( self::class, 'can_insert' ),
+				'args'                => array(
+					'source_id' => self::id_arg(),
+					'target_id' => self::id_arg(),
+					'anchor'    => array(
+						'required'          => true,
+						'type'              => 'string',
+						'validate_callback' => static function ( $value ) {
+							return is_string( $value ) && strlen( $value ) >= 1 && strlen( $value ) <= 255;
+						},
+					),
+				),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/suggestions',
 			array(
 				array(
@@ -174,6 +194,30 @@ final class Rest {
 	 */
 	public static function can_edit_source( $request ) {
 		return self::may_edit( (int) $request['source_id'] );
+	}
+
+	/**
+	 * Permission for POST /links (F5 check 1): our capability and edit_post for the source.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 * @return bool
+	 */
+	public static function can_insert( $request ): bool {
+		if ( ! self::can() ) {
+			return false;
+		}
+		return current_user_can( 'edit_post', (int) $request['source_id'] );
+	}
+
+	/**
+	 * POST /links: inserts one link into the source's content.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function insert_link( $request ) {
+		$result = Inserter::insert( (int) $request['source_id'], (int) $request['target_id'], (string) $request['anchor'] );
+		return is_wp_error( $result ) ? $result : new \WP_REST_Response( $result, 201 );
 	}
 
 	/**

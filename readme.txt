@@ -120,6 +120,7 @@ Actions:
 * Readme: what the plugin does, the FAQ, External services and Privacy.
 * In development.
 * New: link suggestions in copy-only mode in the classic editor and for posts the plugin must not edit: Find link suggestions, then Copy link.
+* New: the server side of inserting a link (`POST /links`): nine checks, a revision before and after, and a record of the change for Undo.
 * New: Copy diagnostics at the foot of every tab and in Site Health → Info: counts, limits, settings, job runner and the recent log, with no titles, links or phrases.
 * New: WP-CLI commands `wp performant-linking index`, `list`, `suggest` and `inbound`, with exit codes.
 * New: `wp performant-linking cleanup --network` removes the plugin's data from every site of a network, 100 sites at a time, honouring each site's "Keep data". Run it before deleting the plugin on a large network.
