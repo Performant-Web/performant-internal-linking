@@ -361,7 +361,14 @@ final class LinksTable extends WP_List_Table {
 		if ( $view ) {
 			$actions['view'] = '<a href="' . esc_url( $view ) . '">' . esc_html__( 'View', 'performant-internal-linking' ) . '</a>';
 		}
-		$text = $edit ? '<a class="row-title" href="' . esc_url( $edit ) . '">' . esc_html( $title ) . '</a>' : esc_html( $title );
+		$find            = $this->url(
+			array(
+				'target' => $id,
+				'scan'   => 1,
+			)
+		);
+		$actions['find'] = '<a href="' . esc_url( $find ) . '">' . esc_html__( 'Find posts that could link here', 'performant-internal-linking' ) . '</a>';
+		$text            = $edit ? '<a class="row-title" href="' . esc_url( $edit ) . '">' . esc_html( $title ) . '</a>' : esc_html( $title );
 		return '<strong>' . $text . '</strong>' . $this->row_actions( $actions );
 	}
 

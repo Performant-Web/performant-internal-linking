@@ -107,7 +107,9 @@ final class Screen {
 				<?php endforeach; ?>
 			</nav>
 			<?php
-			if ( 'settings' === $tab ) {
+			if ( 'links' === $tab && $built && TargetPage::requested() ) {
+				TargetPage::render( TargetPage::requested() );
+			} elseif ( 'settings' === $tab ) {
 				SettingsTab::render();
 			} else {
 				self::links_tab( $built );
