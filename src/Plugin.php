@@ -44,6 +44,9 @@ final class Plugin {
 		if ( is_admin() ) {
 			Admin\Screen::register();
 		}
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			\WP_CLI::add_command( 'performant-linking', Cli::class );
+		}
 		// Read from the autoloaded options so an absent flag costs no query (SPEC §10); the flag is saved autoloaded.
 		$autoloaded = wp_load_alloptions();
 		if ( '1' === (string) ( $autoloaded['perflinking_built'] ?? '' ) ) {

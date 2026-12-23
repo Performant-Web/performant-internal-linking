@@ -5,6 +5,8 @@
  * @package Performant\InternalLinking
  */
 
+require_once __DIR__ . '/stubs/wp-cli.php';
+
 define( 'WP_UNINSTALL_PLUGIN', 'performant-internal-linking/performant-internal-linking.php' );
 
 // Action Scheduler's functions, used only when it is loaded (src/Jobs/*).
