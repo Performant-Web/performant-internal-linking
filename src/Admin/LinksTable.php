@@ -206,6 +206,23 @@ final class LinksTable extends WP_List_Table {
 	}
 
 	/**
+	 * The SQL condition of a view, on the posts table aliased `p` (the screen and WP-CLI share it).
+	 *
+	 * @param string $view One of VIEWS; anything else is 'all'.
+	 */
+	public static function view_where( string $view ): string {
+		$orphans = (string) preg_replace( '/\b(gone|left_out|in_links|in_menu|post_id)\b/', 'p.$1', Status::orphan_where() );
+		$views   = array(
+			'all'          => 'p.gone = 0',
+			'orphans'      => $orphans,
+			'no-links-out' => 'p.gone = 0 AND p.out_internal = 0',
+			'left-out'     => 'p.gone = 0 AND p.left_out = 1',
+			'not-read'     => "p.gone = 0 AND p.state IN ('new','skipped','failed')",
+		);
+		return $views[ $view ] ?? $views['all'];
+	}
+
+	/**
 	 * The WHERE clause of the request, and whether it narrows the view beyond the view itself.
 	 *
 	 * @return array{0:string, 1:bool}
@@ -213,14 +230,7 @@ final class LinksTable extends WP_List_Table {
 	private function where(): array {
 		global $wpdb;
 		$links  = Lifecycle::table( 'links' );
-		$view   = array(
-			'all'          => 'p.gone = 0',
-			'orphans'      => Status::orphan_where(),
-			'no-links-out' => 'p.gone = 0 AND p.out_internal = 0',
-			'left-out'     => 'p.gone = 0 AND p.left_out = 1',
-			'not-read'     => "p.gone = 0 AND p.state IN ('new','skipped','failed')",
-		);
-		$where  = 'orphans' === $this->args['view'] ? (string) preg_replace( '/\b(gone|left_out|in_links|in_menu|post_id)\b/', 'p.$1', $view['orphans'] ) : $view[ $this->args['view'] ];
+		$where  = self::view_where( $this->args['view'] );
 		$narrow = false;
 		if ( '' !== $this->args['post_type'] && in_array( $this->args['post_type'], $this->types(), true ) ) {
 			$where .= $wpdb->prepare( ' AND p.post_type = %s', $this->args['post_type'] );

@@ -13,10 +13,24 @@ Internal link suggestions as you write, an orphan-page report, and one-click lin
 
 Performant Internal Linking is in development and not yet released.
 
+== Frequently Asked Questions ==
+
+= Can I use it from the command line? =
+
+Yes. WP-CLI has four commands:
+
+* `wp performant-linking index` builds the index.
+* `wp performant-linking list [--view=<all|orphans|no-links-out|left-out|not-read>] [--post_type=<type>] [--format=<table|json|csv>]` lists the indexed posts with their link counts.
+* `wp performant-linking suggest <post-id> [--format=<format>]` suggests links to add in one post.
+* `wp performant-linking inbound <post-id> [--format=<format>]` finds posts that could link to one post.
+
+Exit codes: 0 when the command finished, 1 when a run stopped on an error or the index isn't ready, 2 for a post id that isn't tracked or an unknown `--view` or `--format`.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* New: WP-CLI commands `wp performant-linking index`, `list`, `suggest` and `inbound`, with exit codes.
 * New: deleting the plugin removes its tables, options, post meta, event log and scheduled jobs on every site (100 sites at a time on a network); with "Keep data" ticked, a site keeps its tables, post meta and event log. Links the plugin inserted stay in the posts.
 * New: the Settings tab (content types, link limit per post, ignored phrases) and a "Keep data when the plugin is deleted" box at the foot of every tab.
 * New: REST `POST /settings` saves the content types, the link limit per post, the ignored phrases and "Keep data", checking each field and naming the one that is wrong.
