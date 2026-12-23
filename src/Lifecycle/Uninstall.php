@@ -54,28 +54,62 @@ final class Uninstall {
 	}
 
 	/**
-	 * Visit each site in id order, a batch of 100 at a time.
+	 * Visit each site in id order, a batch of 100 at a time, and clean it.
+	 * Without $on_error a site's exception stops the walk, as uninstall always has.
+	 *
+	 * @param (callable(int[], int): void)|null      $after_batch Gets the batch's site ids and how many sites came before it.
+	 * @param (callable(int, \Throwable): void)|null $on_error    Gets a site whose clean-up threw; the walk goes on.
+	 * @return int The number of sites visited.
 	 */
-	private static function walk(): void {
+	public static function walk( ?callable $after_batch = null, ?callable $on_error = null ): int {
 		$offset = 0;
 		do {
-			$ids = get_sites(
-				array(
-					'fields'  => 'ids',
-					'number'  => self::BATCH,
-					'offset'  => $offset,
-					'orderby' => 'id',
-					'order'   => 'ASC',
+			$ids = array_map(
+				'intval',
+				get_sites(
+					array(
+						'fields'  => 'ids',
+						'number'  => self::BATCH,
+						'offset'  => $offset,
+						'orderby' => 'id',
+						'order'   => 'ASC',
+					)
 				)
 			);
 			foreach ( $ids as $id ) {
-				switch_to_blog( (int) $id );
-				self::site();
-				restore_current_blog();
+				self::visit( $id, $on_error );
 			}
-			$offset += self::BATCH;
-			$more    = count( $ids ) === self::BATCH;
-		} while ( $more );
+			if ( $after_batch && $ids ) {
+				$after_batch( $ids, $offset );
+			}
+			$batch   = count( $ids );
+			$offset += $batch;
+		} while ( self::BATCH === $batch );
+		return $offset;
+	}
+
+	/**
+	 * Clean one site of the network and switch back.
+	 *
+	 * @param int                                    $id       The site.
+	 * @param (callable(int, \Throwable): void)|null $on_error Gets the exception; without it, it is thrown on.
+	 * @throws \Throwable The site's exception, when there is no $on_error.
+	 */
+	private static function visit( int $id, ?callable $on_error ): void {
+		switch_to_blog( $id );
+		// Settings memoises per request: read this site's own settings, not the last site's.
+		Settings::flush();
+		try {
+			self::site();
+		} catch ( \Throwable $e ) {
+			if ( ! $on_error ) {
+				throw $e;
+			}
+			$on_error( $id, $e );
+		} finally {
+			restore_current_blog();
+			Settings::flush();
+		}
 	}
 
 	/**

@@ -19,15 +19,27 @@ namespace {
 			public static array $tables = array();
 			/** @var array<int,int> */
 			public static array $ticks = array();
+			/** @var string[] */
+			public static array $confirms = array();
 
 			public static function reset(): void {
-				self::$lines  = array();
-				self::$tables = array();
-				self::$ticks  = array();
+				self::$lines    = array();
+				self::$tables   = array();
+				self::$ticks    = array();
+				self::$confirms = array();
 			}
 			public static function add_command( $name, $callable ) {}
 			public static function line( $message = '' ) {
 				self::$lines[] = (string) $message;
+			}
+			public static function warning( $message ) {
+				self::$lines[] = 'Warning: ' . $message;
+			}
+			// Records the question and answers yes; the real one exits unless the person answers yes.
+			public static function confirm( $question, $assoc_args = array() ) {
+				if ( empty( $assoc_args['yes'] ) ) {
+					self::$confirms[] = (string) $question;
+				}
 			}
 			public static function success( $message ) {
 				self::$lines[] = 'Success: ' . $message;

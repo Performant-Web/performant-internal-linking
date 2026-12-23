@@ -47,6 +47,7 @@ final class Plugin {
 		}
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 'performant-linking', Cli::class );
+			\WP_CLI::add_command( 'performant-linking cleanup', Cli\Cleanup::class );
 		}
 		// Read from the autoloaded options so an absent flag costs no query (SPEC §10); the flag is saved autoloaded.
 		$autoloaded = wp_load_alloptions();
