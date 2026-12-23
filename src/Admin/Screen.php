@@ -80,6 +80,7 @@ final class Screen {
 			'red'   => 'notice-error',
 		);
 		$class   = $classes[ $header['colour'] ] ?? '';
+		$tab     = self::tab();
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Internal Linking', 'performant-internal-linking' ); ?></h1>
@@ -92,7 +93,7 @@ final class Screen {
 					<p><a href="<?php echo esc_url( $header['link'] ); ?>"><?php echo esc_html__( 'Show them', 'performant-internal-linking' ); ?></a></p>
 				<?php endif; ?>
 			</div>
-			<p data-perflinking-actions<?php echo $running ? ' data-perflinking-running="1"' : ''; ?>>
+			<p data-perflinking-actions<?php echo $built ? ' data-perflinking-built="1"' : ''; ?><?php echo $running ? ' data-perflinking-running="1"' : ''; ?>>
 				<button type="button" class="button button-primary" data-perflinking-build<?php echo $running ? ' hidden' : ''; ?>>
 					<?php echo esc_html( $built ? __( 'Rebuild index', 'performant-internal-linking' ) : __( 'Build index', 'performant-internal-linking' ) ); ?>
 				</button>
@@ -101,11 +102,40 @@ final class Screen {
 			</p>
 			<div data-perflinking-notice class="notice-error" role="alert" hidden></div>
 			<nav class="nav-tab-wrapper">
-				<a href="<?php echo esc_url( admin_url( 'tools.php?page=' . self::SLUG . '&tab=links' ) ); ?>" class="nav-tab nav-tab-active"><?php echo esc_html__( 'Links', 'performant-internal-linking' ); ?></a>
+				<?php foreach ( self::tabs() as $slug => $label ) : ?>
+					<a href="<?php echo esc_url( admin_url( 'tools.php?page=' . self::SLUG . '&tab=' . $slug ) ); ?>" class="nav-tab<?php echo $slug === $tab ? ' nav-tab-active' : ''; ?>"><?php echo esc_html( $label ); ?></a>
+				<?php endforeach; ?>
 			</nav>
-			<?php self::links_tab( $built ); ?>
+			<?php
+			if ( 'settings' === $tab ) {
+				SettingsTab::render();
+			} else {
+				self::links_tab( $built );
+			}
+			SettingsTab::render_foot();
+			?>
 		</div>
 		<?php
+	}
+
+	/**
+	 * The tabs, slug => label.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function tabs(): array {
+		return array(
+			'links'    => __( 'Links', 'performant-internal-linking' ),
+			'settings' => __( 'Settings', 'performant-internal-linking' ),
+		);
+	}
+
+	/**
+	 * The active tab: `?tab=`, falling back to Links.
+	 */
+	private static function tab(): string {
+		$tab = isset( $_GET['tab'] ) && is_string( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- a read-only view.
+		return isset( self::tabs()[ $tab ] ) ? $tab : 'links';
 	}
 
 	/**
