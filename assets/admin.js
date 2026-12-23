@@ -205,6 +205,38 @@
 		} );
 	}
 
+	// The History tab (SPEC §8 F5): Undo rewrites the cell, no reload.
+	const history = document.querySelector( '[data-perflinking-history]' );
+	if ( history ) {
+		history.addEventListener( 'click', function ( event ) {
+			const button = event.target.closest( '[data-perflinking-history-undo]' );
+			if ( ! button ) {
+				return;
+			}
+			const cell = button.closest( '[data-perflinking-history-status]' );
+			button.disabled = true;
+			apiFetch( { path: base + '/changes/' + button.getAttribute( 'data-perflinking-history-undo' ) + '/undo', method: 'POST' } ).then( function () {
+				cell.textContent = sprintf( /* translators: %s: date and time. */ __( 'Undone %s', 'performant-internal-linking' ), new Date().toLocaleString() );
+			}, function ( error ) {
+				button.disabled = false;
+				let box = cell.querySelector( '[data-perflinking-line-error]' );
+				if ( ! box ) {
+					box = document.createElement( 'div' );
+					box.setAttribute( 'data-perflinking-line-error', '' );
+					box.setAttribute( 'role', 'alert' );
+					cell.appendChild( box );
+				}
+				box.textContent = ( error && error.message ) || __( 'The request failed.', 'performant-internal-linking' );
+				if ( error && error.data && error.data.revisions ) {
+					const link = document.createElement( 'a' );
+					link.href = error.data.revisions;
+					link.textContent = ' ' + __( 'Revisions', 'performant-internal-linking' );
+					box.appendChild( link );
+				}
+			} );
+		} );
+	}
+
 	// Settings tab and the Keep data box (SPEC §8 F6). Controls are rendered disabled until this runs.
 	document.querySelectorAll( '[data-perflinking-settings] [disabled], [data-perflinking-keep]' ).forEach( function ( el ) {
 		el.disabled = false;

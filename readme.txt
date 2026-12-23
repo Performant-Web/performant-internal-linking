@@ -117,6 +117,7 @@ Actions:
 == Changelog ==
 
 = 0.1.0 =
+* Admin: the History tab lists the links the plugin added, newest first, each with Undo.
 * Admin: a page for one post with the posts that could link to it: search, Insert link, Undo and Dismiss on each line.
 * Content: Undo removes one link the plugin added, from POST /changes/<id>/undo.
 * Readme: what the plugin does, the FAQ, External services and Privacy.

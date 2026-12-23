@@ -109,6 +109,8 @@ final class Screen {
 			<?php
 			if ( 'links' === $tab && $built && TargetPage::requested() ) {
 				TargetPage::render( TargetPage::requested() );
+			} elseif ( 'history' === $tab ) {
+				self::history_tab();
 			} elseif ( 'settings' === $tab ) {
 				SettingsTab::render();
 			} else {
@@ -128,6 +130,7 @@ final class Screen {
 	private static function tabs(): array {
 		return array(
 			'links'    => __( 'Links', 'performant-internal-linking' ),
+			'history'  => __( 'History', 'performant-internal-linking' ),
 			'settings' => __( 'Settings', 'performant-internal-linking' ),
 		);
 	}
@@ -156,6 +159,27 @@ final class Screen {
 			echo '<h2>' . esc_html( $heading ) . ' <a class="button button-small" href="' . esc_url( $table->url() ) . '">' . esc_html__( 'Show all posts', 'performant-internal-linking' ) . '</a></h2>';
 		}
 		$table->render();
+	}
+
+	/**
+	 * The History tab: the changes, whether or not an index exists.
+	 */
+	private static function history_tab(): void {
+		$table = self::history_table( wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification -- a read-only view; the page number is cleaned in HistoryTable.
+		$table->prepare_items();
+		$table->render();
+	}
+
+	/**
+	 * The History tab's table for a request.
+	 *
+	 * @param array<string,mixed> $request Unslashed query arguments.
+	 */
+	public static function history_table( array $request ): HistoryTable {
+		if ( ! class_exists( 'WP_List_Table' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+		}
+		return new HistoryTable( $request );
 	}
 
 	/**
