@@ -11,9 +11,59 @@ Internal link suggestions as you write, an orphan-page report, and one-click lin
 
 == Description ==
 
-Performant Internal Linking is in development and not yet released.
+Performant Internal Linking is an internal linking plugin that does the whole job on your own site, and all of it is free: no account, no card, no credits.
+
+**What it does**
+
+* **Suggestions while you write.** In the block editor, a sidebar lists posts to link to, and one press on Insert adds the link. In the classic editor you get the same internal link suggestions with the link to copy.
+* **A Links report.** See how many links each post has in and out, find orphan pages, and list the posts with "No links out". It is the quickest way to link old posts to new posts.
+* **Posts that could link here.** For any post, "Find posts that could link here" lists posts that mention it. Insert one link at a time, and Undo it from the History tab.
+* **Your own rules.** Set keywords for a post, choose "Leave this post out", list ignored phrases and set a link limit per post.
+* **For support and scripts.** WP-CLI commands and a Copy diagnostics block.
+
+**What it never does**
+
+* It never uses AI or any outside service. The matching is plain text matching on your own server.
+* It never changes a post unless you press Insert or Undo on one link. No automatic linking, no bulk insert, no change on save.
+* It never runs on visitors' pages: nothing is added to them.
+* It never marks the links it adds. An inserted link is a plain `<a href>`, with no class, no `rel` and no tracking.
+
 
 == Frequently Asked Questions ==
+
+= Where do the suggestions come from? =
+
+From the words of your post titles and headings, the keywords you set, and the Yoast SEO or Rank Math focus keyword when one is there. They are matched against the words of the post you are writing. English filler words and plurals are handled. Other languages written with spaces match exact words. Developers can supply a word list with the `perflinking_stop_words` filter.
+
+= Why isn't a link counted? =
+
+Counted: links in the content of posts. Not counted: links in menus (shown as 'In a menu'), widgets, templates, patterns, the Page List block and custom fields.
+
+A plugin that adds links when a page is shown does not put them in the stored content, so they are not counted either. Text made by shortcodes is not read.
+
+= Can I undo a link? =
+
+Yes. Every inserted link has an Undo on the History tab that removes exactly that link, and the post gets a revision where WordPress keeps them. In the block editor an inserted link is an unsaved edit, so the editor's own Undo removes it.
+
+= Do the links stay if I deactivate or delete the plugin? =
+
+Yes. They are ordinary links in the post. Deactivating stops the background jobs and keeps your data.
+
+= Does it work with page builders and the classic editor? =
+
+The classic editor shows the suggestions with the link to copy. Posts built with Elementor are counted and offered as targets. As sources they get copy-only mode, and the plugin never edits them.
+
+= Does it slow my site? =
+
+Nothing runs on visitors' pages. Saving a post only marks it as changed. The index is built in the background, in small batches.
+
+= Does it work on multisite? =
+
+Yes. Each site has its own index and settings. There is no network-wide report.
+
+= Why does it say "Background tasks are not running"? =
+
+The full message is: "Background tasks are not running, so <n> changed posts are waiting. Check Site Health → Status, or press Rebuild index." The index is updated by WordPress's scheduled tasks, and they haven't run for over an hour. Check Site Health → Status for a problem with scheduled events, or press Rebuild index to catch up now.
 
 = Can I use it from the command line? =
 
@@ -36,9 +86,38 @@ On a large network, run `wp performant-linking cleanup --network` before deletin
 
 Open Tools → Internal Linking (or Tools → Site Health → Info), copy the Copy diagnostics block and paste it into your support request. It holds counts and settings only: no titles, links or phrases. Nothing is sent from your site.
 
+== External services ==
+
+None. The plugin never contacts another host, from the server or from the browser. The text of a post being edited goes only to your site's own REST API, is matched in memory and is not stored.
+
+== Privacy ==
+
+The plugin stores no personal data. Its tables hold post ids, counts, phrases made from titles, headings and keywords, anchors with up to 60 characters of the post's own text on each side, and the record of links added (post ids, anchor, URL and time; no user). No exporter or eraser is needed. WordPress's own revisions record who saved them, as always.
+
+== For developers ==
+
+Filters:
+
+* `perflinking_capability`: the capability needed to use the plugin.
+* `perflinking_post_types( array $types )`: the content types tracked, applied after the setting.
+* `perflinking_max_posts`: the cap on tracked posts.
+* `perflinking_max_phrases`: the cap on stored phrases.
+* `perflinking_max_link_rows`: the cap on stored link rows.
+* `perflinking_max_content_bytes`: the most content read from one post.
+* `perflinking_max_suggestions`: the number of suggestions shown at a time for one post.
+* `perflinking_stop_words( array $words, string $locale )`: the filler-word list for a language.
+* `perflinking_can_edit( bool $can, WP_Post $post )`: return false to keep the plugin from editing that post.
+* `perflinking_suggestions( array $suggestions, int $post_id )`: may remove or reorder suggestions, not add.
+
+Actions:
+
+* `perflinking_link_inserted( int $change_id, int $source_id, int $target_id )`: after a link is inserted.
+* `perflinking_link_removed( int $change_id )`: after a link is undone.
+
 == Changelog ==
 
 = 0.1.0 =
+* Readme: what the plugin does, the FAQ, External services and Privacy.
 * In development.
 * New: Copy diagnostics at the foot of every tab and in Site Health → Info: counts, limits, settings, job runner and the recent log, with no titles, links or phrases.
 * New: WP-CLI commands `wp performant-linking index`, `list`, `suggest` and `inbound`, with exit codes.
