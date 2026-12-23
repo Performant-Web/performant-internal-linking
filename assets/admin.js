@@ -61,6 +61,150 @@
 		poll();
 	}
 
+	// The target's page (SPEC §8 F5): search, progress and the line actions.
+	const page = document.querySelector( '[data-perflinking-target]' );
+	if ( page ) {
+		const targetId = parseInt( page.getAttribute( 'data-perflinking-target' ), 10 );
+		const tNotice = page.querySelector( '[data-perflinking-target-notice]' );
+		const say = function ( box, text ) {
+			box.textContent = text;
+			box.hidden = false;
+		};
+		const message = function ( error ) {
+			return ( error && error.message ) || __( 'The request failed.', 'performant-internal-linking' );
+		};
+		let scanTimer = null;
+		const scanPoll = function () {
+			apiFetch( { path: base + '/status' } ).then( function ( status ) {
+				if ( status.scan.running && status.scan.target_id === targetId ) {
+					const out = page.querySelector( '[data-perflinking-scan-progress]' );
+					if ( out ) {
+						out.textContent = sprintf( /* translators: 1: posts read, 2: total posts. */ __( 'Reading posts: %1$d of %2$d', 'performant-internal-linking' ), status.scan.progress.done, status.scan.progress.total );
+					}
+					scanTimer = window.setTimeout( scanPoll, 2000 );
+				} else {
+					window.location.reload();
+				}
+			}, function ( error ) {
+				say( tNotice, message( error ) );
+			} );
+		};
+		const startScan = function () {
+			tNotice.hidden = true;
+			return apiFetch( { path: base + '/scan', method: 'POST', data: { target_id: targetId } } ).then( function () {
+				window.location.reload();
+			}, function ( error ) {
+				say( tNotice, message( error ) );
+			} );
+		};
+		const dropScan = function () {
+			const url = new URL( window.location.href );
+			url.searchParams.delete( 'scan' );
+			window.history.replaceState( null, '', url.toString() );
+		};
+		if ( page.hasAttribute( 'data-perflinking-autoscan' ) ) {
+			dropScan();
+			startScan();
+		} else if ( page.hasAttribute( 'data-perflinking-searching' ) ) {
+			dropScan();
+			scanPoll();
+		}
+		const startButton = page.querySelector( '[data-perflinking-scan-start]' );
+		if ( startButton ) {
+			startButton.addEventListener( 'click', function () {
+				startButton.disabled = true;
+				startScan().then( function () {
+					startButton.disabled = false;
+				} );
+			} );
+		}
+		const stop = page.querySelector( '[data-perflinking-scan-cancel]' );
+		if ( stop ) {
+			stop.addEventListener( 'click', function () {
+				stop.disabled = true;
+				window.clearTimeout( scanTimer );
+				apiFetch( { path: base + '/jobs/cancel', method: 'POST' } ).then( scanPoll, function ( error ) {
+					stop.disabled = false;
+					say( tNotice, message( error ) );
+				} );
+			} );
+		}
+
+		const lineText = function ( line, text, extra ) {
+			const holder = line.querySelector( '[data-perflinking-actions-line]' );
+			holder.textContent = text + ' ';
+			if ( extra ) {
+				holder.appendChild( extra );
+			}
+			return holder;
+		};
+		const lineError = function ( line, error ) {
+			let box = line.querySelector( '[data-perflinking-line-error]' );
+			if ( ! box ) {
+				box = document.createElement( 'div' );
+				box.setAttribute( 'data-perflinking-line-error', '' );
+				box.setAttribute( 'role', 'alert' );
+				box.className = 'notice notice-error inline';
+				line.appendChild( box );
+			}
+			box.textContent = message( error );
+		};
+		const undone = function ( line ) {
+			const holder = line.querySelector( '[data-perflinking-actions-line]' );
+			holder.textContent = __( 'Link removed.', 'performant-internal-linking' );
+		};
+		const added = function ( line, answer ) {
+			const undo = document.createElement( 'button' );
+			undo.type = 'button';
+			undo.className = 'button-link';
+			undo.textContent = __( 'Undo', 'performant-internal-linking' );
+			const holder = lineText( line, __( 'Link added.', 'performant-internal-linking' ), undo );
+			if ( answer && answer.revision === false ) {
+				const note = document.createElement( 'em' );
+				note.textContent = ' ' + __( 'Revisions are off for this content type: Undo here is the way back.', 'performant-internal-linking' );
+				holder.appendChild( note );
+			}
+			undo.addEventListener( 'click', function () {
+				undo.disabled = true;
+				apiFetch( { path: base + '/changes/' + answer.id + '/undo', method: 'POST' } ).then( function () {
+					undone( line );
+				}, function ( error ) {
+					undo.disabled = false;
+					lineError( line, error );
+				} );
+			} );
+		};
+		page.addEventListener( 'click', function ( event ) {
+			const button = event.target.closest( 'button' );
+			const line = button && button.closest( '[data-perflinking-line-source]' );
+			if ( ! line ) {
+				return;
+			}
+			const source = parseInt( line.getAttribute( 'data-perflinking-line-source' ), 10 );
+			if ( button.hasAttribute( 'data-perflinking-insert' ) ) {
+				button.disabled = true;
+				apiFetch( { path: base + '/links', method: 'POST', data: { source_id: source, target_id: targetId, anchor: line.getAttribute( 'data-perflinking-anchor' ) } } ).then( function ( answer ) {
+					added( line, answer );
+				}, function ( error ) {
+					button.disabled = false;
+					lineError( line, error );
+				} );
+			} else if ( button.hasAttribute( 'data-perflinking-dismiss' ) ) {
+				button.disabled = true;
+				apiFetch( { path: base + '/dismiss', method: 'POST', data: { source_id: source, target_id: targetId } } ).then( function () {
+					line.remove();
+				}, function ( error ) {
+					button.disabled = false;
+					lineError( line, error );
+				} );
+			} else if ( button.hasAttribute( 'data-perflinking-copy' ) ) {
+				window.navigator.clipboard.writeText( button.getAttribute( 'data-perflinking-copy' ) ).then( function () {
+					button.textContent = __( 'Copied.', 'performant-internal-linking' );
+				} );
+			}
+		} );
+	}
+
 	// Settings tab and the Keep data box (SPEC §8 F6). Controls are rendered disabled until this runs.
 	document.querySelectorAll( '[data-perflinking-settings] [disabled], [data-perflinking-keep]' ).forEach( function ( el ) {
 		el.disabled = false;

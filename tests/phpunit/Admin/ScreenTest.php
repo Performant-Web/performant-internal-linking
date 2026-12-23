@@ -8,7 +8,12 @@
 namespace Performant\InternalLinking\Tests\Admin;
 
 use Performant\InternalLinking\Admin\Screen;
+use Performant\InternalLinking\Jobs\IndexJob;
+use Performant\InternalLinking\Jobs\Runner;
+use Performant\InternalLinking\Jobs\ScanJob;
 use Performant\InternalLinking\Lifecycle;
+use Performant\InternalLinking\Suggest\InboundScan;
+use Performant\InternalLinking\Tests\Fixtures\LinkingFixture;
 use Performant\InternalLinking\State;
 use WP_UnitTestCase;
 
@@ -95,5 +100,105 @@ class ScreenTest extends WP_UnitTestCase {
 		$html = $this->render();
 		$this->assertStringNotContainsString( 'could not be created', $html );
 		$this->assertStringNotContainsString( 'inline notice-error', $html );
+	}
+
+	/**
+	 * The linking fixture, indexed, and the Links tab open on one target.
+	 *
+	 * @return array<string,int>
+	 */
+	private function indexed_fixture(): array {
+		IndexJob::register();
+		ScanJob::register();
+		delete_option( 'perflinking_job_scan' );
+		update_option( 'home', 'http://garden.test' );
+		$this->set_permalink_structure( '/%postname%/' );
+		$ids = LinkingFixture::create();
+		$this->assertTrue( IndexJob::start() );
+		Runner::run_to_end( 'index' );
+		return $ids;
+	}
+
+	private function target_page( int $id ): string {
+		$_GET = array(
+			'page'   => Screen::SLUG,
+			'tab'    => 'links',
+			'target' => (string) $id,
+		);
+		$html = $this->render();
+		$_GET = array();
+		return $html;
+	}
+
+	private function search( int $id ): void {
+		$this->assertTrue( InboundScan::start( $id ) );
+		Runner::run_to_end( 'scan' );
+	}
+
+	public function test_target_page_lists_the_result_with_its_actions(): void {
+		$ids = $this->indexed_fixture();
+		$this->search( $ids['C'] );
+		$html = $this->target_page( $ids['C'] );
+		$this->assertStringContainsString( 'Posts that could link to', $html );
+		$this->assertStringContainsString( 'Spring Garden Jobs', $html );
+		$this->assertStringContainsString( '<b>compost heap</b>', strtolower( $html ) );
+		$this->assertStringContainsString( 'SEO keyword', $html );
+		$this->assertStringContainsString( 'data-perflinking-insert', $html );
+		$this->assertStringContainsString( 'Dismiss', $html );
+	}
+
+	public function test_target_page_nothing_found_for_g(): void {
+		$ids = $this->indexed_fixture();
+		$this->search( $ids['G'] );
+		$this->assertStringContainsString( 'No post mentions this one&#039;s title, headings or keywords.', $this->target_page( $ids['G'] ) );
+	}
+
+	public function test_target_page_never_searched_has_the_search_button(): void {
+		$ids  = $this->indexed_fixture();
+		$html = $this->target_page( $ids['C'] );
+		$this->assertStringContainsString( 'No results stored for this post.', $html );
+		$this->assertStringContainsString( 'data-perflinking-scan-start', $html );
+	}
+
+	public function test_target_page_for_a_left_out_target(): void {
+		$ids = $this->indexed_fixture();
+		$this->assertStringContainsString( 'This post is left out of link suggestions.', $this->target_page( $ids['F'] ) );
+	}
+
+	public function test_target_page_with_nothing_to_match(): void {
+		$ids = $this->indexed_fixture();
+		$one = self::factory()->post->create(
+			array(
+				'post_status' => 'publish',
+				'post_title'  => 'Compost',
+			)
+		);
+		( new \Performant\InternalLinking\Index\Indexer( new \Performant\InternalLinking\Text\Extractor(), \Performant\InternalLinking\Text\Normalizer::for_site() ) )->read( $one );
+		$this->assertStringContainsString( 'This post has nothing to match yet.', $this->target_page( $one ) );
+		$this->assertNotEmpty( $ids );
+	}
+
+	public function test_target_page_without_edit_rights_offers_copy_link(): void {
+		$ids = $this->indexed_fixture();
+		$this->search( $ids['C'] );
+		add_filter( 'perflinking_can_edit', '__return_false' );
+		$html = $this->target_page( $ids['C'] );
+		remove_filter( 'perflinking_can_edit', '__return_false' );
+		$this->assertStringContainsString( 'Copy link', $html );
+		$this->assertStringContainsString( 'Edit post', $html );
+		$this->assertStringContainsString( 'Made with a page builder: add the link there.', $html );
+		$this->assertStringNotContainsString( 'Insert link', $html );
+	}
+
+	public function test_target_page_for_an_unknown_target(): void {
+		$this->indexed_fixture();
+		$this->assertStringContainsString( 'No posts here.', $this->target_page( 999999 ) );
+	}
+
+	public function test_target_page_is_forbidden_to_a_subscriber(): void {
+		$ids = $this->indexed_fixture();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->expectException( 'WPDieException' );
+		$this->target_page( $ids['C'] );
 	}
 }

@@ -67,6 +67,7 @@ final class InboundScan {
 			'cursor'    => 0,
 			'done'      => 0,
 			'read'      => 0,
+			'found'     => 0,
 			'total'     => $total,
 		);
 		return Runner::start( ScanJob::NAME, $state ) ? true : $busy;
@@ -158,6 +159,7 @@ final class InboundScan {
 				$best = $ranker->best_for_target( array( '' => $texts[ $post_id ] ), $target );
 				if ( $best ) {
 					self::store( $target, $post_id, $best );
+					$state['found'] = (int) ( $state['found'] ?? 0 ) + 1;
 				}
 			}
 			$state['cursor'] = $post_id;
@@ -271,7 +273,7 @@ final class InboundScan {
 	 *
 	 * @param int $target_id The target.
 	 */
-	private static function has_phrases( int $target_id ): bool {
+	public static function has_phrases( int $target_id ): bool {
 		global $wpdb;
 		$table = Lifecycle::table( 'phrases' );
 		return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$table} WHERE post_id = %d LIMIT 1", $target_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
