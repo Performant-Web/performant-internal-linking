@@ -126,23 +126,33 @@
 		const { Button, Spinner } = wp.components;
 		const [ result, setResult ] = useState( null );
 		const [ failure, setFailure ] = useState( null );
-		const [ loading, setLoading ] = useState( true );
+		// Copy-only: the classic editor, or a post the plugin must not edit. Nothing is sent until asked.
+		const copyOnly = data.editor === 'classic' || data.canEdit === false;
+		const [ loading, setLoading ] = useState( ! copyOnly );
+		const [ copied, setCopied ] = useState( {} );
+		const [ manual, setManual ] = useState( '' );
 		const [ changed, setChanged ] = useState( false );
 		const [ building, setBuilding ] = useState( false );
 		const sent = useRef( {} );
 
 		function load() {
-			const found = collect( wp.data.select( 'core/block-editor' ).getBlocks(), [] );
-			const blocks = found.slice( 0, 1000 );
-			sent.current = {};
-			blocks.forEach( ( b ) => ( sent.current[ b.id ] = b.content ) );
+			let request = { path: ROUTE + 'suggestions?post_id=' + data.postId };
+			if ( ! copyOnly ) {
+				const found = collect( wp.data.select( 'core/block-editor' ).getBlocks(), [] );
+				const blocks = found.slice( 0, 1000 );
+				sent.current = {};
+				blocks.forEach( ( b ) => ( sent.current[ b.id ] = b.content ) );
+				request = {
+					path: ROUTE + 'suggestions',
+					method: 'POST',
+					data: { post_id: data.postId, blocks, more: found.length > blocks.length },
+				};
+			}
 			setLoading( true );
 			setChanged( false );
-			return wp.apiFetch( {
-				path: ROUTE + 'suggestions',
-				method: 'POST',
-				data: { post_id: data.postId, blocks, more: found.length > blocks.length },
-			} ).then(
+			setCopied( {} );
+			setManual( '' );
+			return wp.apiFetch( request ).then(
 				( r ) => {
 					setFailure( null );
 					setBuilding( false );
@@ -160,6 +170,9 @@
 
 		// The slot may mount the sidebar content twice in a row; the first mount's request is cancelled.
 		useEffect( () => {
+			if ( copyOnly ) {
+				return undefined;
+			}
 			const timer = setTimeout( load, 50 );
 			return () => clearTimeout( timer );
 		}, [] );
@@ -172,6 +185,16 @@
 			}
 			wp.data.dispatch( 'core/block-editor' ).updateBlockAttributes( item.block_id, { content: item.html } );
 			load();
+		}
+
+		function copy( item ) {
+			const done = () => setCopied( ( old ) => ( { ...old, [ item.target_id + ':' + item.block_id ]: true } ) );
+			const refused = () => setManual( item.url );
+			if ( ! navigator.clipboard || ! navigator.clipboard.writeText ) {
+				refused();
+				return;
+			}
+			navigator.clipboard.writeText( item.url ).then( done, refused );
 		}
 
 		function dismiss( item ) {
@@ -199,6 +222,9 @@
 		const line = ( text ) => el( 'p', { className: 'perflinking-note', role: 'status' }, text );
 		if ( loading && ! result ) {
 			return line( __( 'Looking for links…', domain ) );
+		}
+		if ( copyOnly && ! result && ! failure ) {
+			return el( Button, { variant: 'secondary', onClick: load }, __( 'Find link suggestions', domain ) );
 		}
 		if ( building ) {
 			return line( __( 'The index is being built. Suggestions appear in a few minutes.', domain ) );
@@ -274,12 +300,26 @@
 							{ className: 'perflinking-actions' },
 							item.html
 								? el( Button, { variant: 'primary', size: 'small', onClick: () => insert( item ) }, __( 'Insert link', domain ) )
-								: null,
+								: el(
+									Button,
+									{ variant: 'primary', size: 'small', onClick: () => copy( item ) },
+									copied[ item.target_id + ':' + item.block_id ] ? __( 'Copied', domain ) : __( 'Copy link', domain )
+								),
 							el( Button, { variant: 'tertiary', size: 'small', onClick: () => dismiss( item ) }, __( 'Dismiss', domain ) )
 						)
 					)
 				)
 			),
+			manual
+				? el( 'input', {
+					type: 'text',
+					readOnly: true,
+					className: 'perflinking-url',
+					value: manual,
+					'aria-label': __( 'Link to copy', domain ),
+					ref: ( node ) => node && node.select(),
+				} )
+				: null,
 			el(
 				'div',
 				{ className: 'perflinking-actions' },
@@ -297,7 +337,7 @@
 
 	const classic = document.querySelector( '[data-perflinking-panel]' );
 	if ( classic ) {
-		wp.element.render( el( Panel ), classic );
+		wp.element.render( el( Fragment, null, el( Panel ), el( Suggestions ) ), classic );
 		return;
 	}
 
