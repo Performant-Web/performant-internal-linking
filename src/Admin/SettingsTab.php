@@ -8,6 +8,7 @@
 namespace Performant\InternalLinking\Admin;
 
 use Performant\InternalLinking\Settings;
+use Performant\InternalLinking\Status\Diagnostics;
 
 /**
  * Renders the form from `Settings::get()`; assets/admin.js sends it to `POST /settings`.
@@ -78,6 +79,10 @@ final class SettingsTab {
 			<span data-perflinking-keep-status aria-live="polite"></span>
 		</p>
 		<p class="description"><?php echo esc_html__( "The index, the search results, the history and each post's keywords stay in the database. Links the plugin added always stay in your posts.", 'performant-internal-linking' ); ?></p>
+		<h2><?php echo esc_html__( 'Copy diagnostics', 'performant-internal-linking' ); ?></h2>
+		<p><label for="perflinking-diagnostics"><?php echo esc_html__( 'Diagnostics for support requests', 'performant-internal-linking' ); ?></label></p>
+		<textarea id="perflinking-diagnostics" class="large-text code" rows="20" readonly><?php echo esc_textarea( Diagnostics::text() ); ?></textarea>
+		<p class="description"><?php echo esc_html__( 'Select all the text in the box, copy it, and paste it into your support request.', 'performant-internal-linking' ); ?></p>
 		<?php
 	}
 }

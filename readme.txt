@@ -26,10 +26,15 @@ Yes. WP-CLI has four commands:
 
 Exit codes: 0 when the command finished, 1 when a run stopped on an error or the index isn't ready, 2 for a post id that isn't tracked or an unknown `--view` or `--format`.
 
+= How do I ask for help? =
+
+Open Tools → Internal Linking (or Tools → Site Health → Info), copy the Copy diagnostics block and paste it into your support request. It holds counts and settings only: no titles, links or phrases. Nothing is sent from your site.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* New: Copy diagnostics at the foot of every tab and in Site Health → Info: counts, limits, settings, job runner and the recent log, with no titles, links or phrases.
 * New: WP-CLI commands `wp performant-linking index`, `list`, `suggest` and `inbound`, with exit codes.
 * New: deleting the plugin removes its tables, options, post meta, event log and scheduled jobs on every site (100 sites at a time on a network); with "Keep data" ticked, a site keeps its tables, post meta and event log. Links the plugin inserted stay in the posts.
 * New: the Settings tab (content types, link limit per post, ignored phrases) and a "Keep data when the plugin is deleted" box at the foot of every tab.
