@@ -1,5 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { testsCli, wpCli } from './utils/debug-log';
+import { copyOnlyMode, testsCli, wpCli } from './utils/debug-log';
 
 // Suggestions in the block editor's sidebar (SPEC §8 F3): the main flow on the indexed linking fixture.
 test.describe( 'Suggestions in the block editor', () => {
@@ -93,5 +93,44 @@ test.describe( 'Suggestions in the block editor', () => {
 		await editor.setPreferences( 'core/edit-post', { welcomeGuide: false, fullscreenMode: false } );
 		await page.waitForTimeout( 2000 );
 		expect( seen ).toEqual( [] );
+	} );
+
+	test.describe( 'copy-only mode', () => {
+		test.afterEach( () => copyOnlyMode( 'off' ) );
+
+		const titles = [ 'Rose Pruning Guide', 'Composting', 'Shipping Policy', 'How to Choose the Best Secateurs for Your Garden' ];
+
+		test( 'classic editor: Find link suggestions, Copy link, no Insert; block editor when the plugin must not edit', async ( { admin, page, editor } ) => {
+			const seen: string[] = [];
+			page.on( 'request', ( r ) => {
+				if ( r.url().includes( 'performant-linking' ) ) {
+					seen.push( r.method() + ' ' + r.url() );
+				}
+			} );
+			const items = page.locator( '.perflinking-list li' );
+
+			copyOnlyMode( 'classic' );
+			await admin.visitAdminPage( 'post.php', `post=${ ids.E }&action=edit` );
+			await page.waitForTimeout( 1500 );
+			expect( seen ).toEqual( [] );
+			await page.getByRole( 'button', { name: 'Find link suggestions' } ).click();
+			await expect( items ).toHaveCount( 4 );
+			await expect( items.locator( '.perflinking-title' ) ).toHaveText( titles );
+			await expect( items.getByRole( 'button', { name: 'Copy link' } ) ).toHaveCount( 4 );
+			await expect( items.getByRole( 'button', { name: 'Dismiss' } ) ).toHaveCount( 4 );
+			await expect( page.getByRole( 'button', { name: 'Insert link' } ) ).toHaveCount( 0 );
+			expect( seen.filter( ( u ) => u.startsWith( 'GET' ) && u.includes( 'suggestions' ) ) ).toHaveLength( 1 );
+			expect( seen.filter( ( u ) => u.startsWith( 'POST' ) ) ).toEqual( [] );
+
+			seen.length = 0;
+			copyOnlyMode( 'cannot-edit' );
+			await admin.visitAdminPage( 'post.php', `post=${ ids.E }&action=edit` );
+			await editor.setPreferences( 'core/edit-post', { welcomeGuide: false, fullscreenMode: false } );
+			await page.getByRole( 'button', { name: 'Internal Linking' } ).first().click();
+			await page.getByRole( 'button', { name: 'Find link suggestions' } ).click();
+			await expect( items.locator( '.perflinking-title' ) ).toHaveText( titles );
+			await expect( page.getByRole( 'button', { name: 'Insert link' } ) ).toHaveCount( 0 );
+			expect( seen.filter( ( u ) => u.startsWith( 'POST' ) && u.includes( 'suggestions' ) ) ).toEqual( [] );
+		} );
 	} );
 } );

@@ -115,3 +115,15 @@ export function securityProbe( action: 'on' | 'off' ): void {
 			: 'rm -f wp-content/mu-plugins/perflinking-security-probe.php'
 	);
 }
+
+/**
+ * Test-only copy-only switch (tests/e2e/fixtures/copy-only.php): `classic` or `cannot-edit` copies it into the
+ * tests site's mu-plugins and sets the option it reads, `off` removes both.
+ */
+export function copyOnlyMode( mode: 'classic' | 'cannot-edit' | 'off' ): void {
+	testsCli(
+		mode === 'off'
+			? 'rm -f wp-content/mu-plugins/perflinking-copy-only.php; wp option delete perflinking_test_copy_only'
+			: `mkdir -p wp-content/mu-plugins && cp wp-content/plugins/performant-internal-linking/tests/e2e/fixtures/copy-only.php wp-content/mu-plugins/perflinking-copy-only.php && wp option update perflinking_test_copy_only ${ mode }`
+	);
+}
