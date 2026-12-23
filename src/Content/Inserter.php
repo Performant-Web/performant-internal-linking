@@ -8,10 +8,20 @@
 namespace Performant\InternalLinking\Content;
 
 use InvalidArgumentException;
+use Performant\InternalLinking\EventLog;
+use Performant\InternalLinking\Index\Indexer;
+use Performant\InternalLinking\Index\Posts;
+use Performant\InternalLinking\Lifecycle;
+use Performant\InternalLinking\Settings;
+use Performant\InternalLinking\Suggest\Matcher;
+use Performant\InternalLinking\Suggest\Ranker;
+use Performant\InternalLinking\Text\Extractor;
+use Performant\InternalLinking\Text\Normalizer;
+use WP_Error;
 use WP_Post;
 
 /**
- * Pure string work plus one filter. Nothing is stored here: writing to a post is F5's job.
+ * The wrap is pure string work; insert() is F5's one write to a post, after its nine checks.
  */
 class Inserter {
 
@@ -47,5 +57,199 @@ class Inserter {
 	 */
 	public static function can_edit( WP_Post $post ): bool {
 		return (bool) apply_filters( 'perflinking_can_edit', true, $post );
+	}
+
+	/**
+	 * Inserts one link into the source's stored content (SPEC §8 F5, checks 2 to 9).
+	 *
+	 * The caller has done check 1 (the user's rights).
+	 *
+	 * @param int    $source_id The post to change.
+	 * @param int    $target_id The post to link to.
+	 * @param string $anchor    The words to link, byte for byte as the search found them.
+	 * @return array{id: int, revision: bool}|WP_Error
+	 */
+	public static function insert( int $source_id, int $target_id, string $anchor ) {
+		$source = get_post( $source_id );
+		$target = get_post( $target_id );
+		if ( ! $source || ! $target || ! self::tracked( $source ) || ! self::tracked( $target ) ) {
+			return self::error( 'not_found', __( 'That post is not tracked.', 'performant-internal-linking' ), 404 );
+		}
+		if ( ! self::can_edit( $source ) ) {
+			return self::error( 'cannot_edit', __( 'This post is made with a page builder. Add the link there.', 'performant-internal-linking' ) );
+		}
+		$locked = self::locked_by( $source_id );
+		if ( $locked ) {
+			/* translators: %s: a user's display name. */
+			return self::error( 'locked', sprintf( __( '%s is editing this post. Try again when they have finished.', 'performant-internal-linking' ), $locked ) );
+		}
+		$old   = self::stored_content( $source_id );
+		$found = self::find( $old, $target_id, $anchor );
+		if ( $found instanceof WP_Error ) {
+			return $found;
+		}
+		$permalink   = (string) get_permalink( $target_id );
+		$content_new = self::wrap( $old, $found['start'], $found['end'], $permalink );
+		if ( ! current_user_can( 'unfiltered_html' ) && wp_unslash( wp_filter_post_kses( wp_slash( $content_new ) ) ) !== $content_new ) {
+			return self::error( 'would_strip', __( 'Saving this post from your account would remove markup that only an administrator may use. Ask an administrator to add this link.', 'performant-internal-linking' ) );
+		}
+		wp_save_post_revision( $source_id );
+		$failed = self::save( $source_id, $content_new, $old );
+		if ( $failed ) {
+			return $failed;
+		}
+		return self::record( $source, $target_id, $anchor, esc_url( $permalink ) );
+	}
+
+	/**
+	 * Check 2's half: a live, kept row in the posts table, and a post that still qualifies.
+	 *
+	 * @param WP_Post $post The post.
+	 */
+	private static function tracked( WP_Post $post ): bool {
+		global $wpdb;
+		$table = Lifecycle::table( 'posts' );
+		$row   = $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$table} WHERE post_id = %d AND gone = 0 AND left_out = 0", $post->ID ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return null !== $row && Posts::qualifies( $post );
+	}
+
+	/**
+	 * Check 4: the display name of another user who holds the edit lock, or ''.
+	 *
+	 * @param int $post_id The post.
+	 */
+	private static function locked_by( int $post_id ): string {
+		if ( ! function_exists( 'wp_check_post_lock' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/post.php';
+		}
+		$user_id = wp_check_post_lock( $post_id );
+		if ( ! $user_id ) {
+			return '';
+		}
+		$user = get_userdata( (int) $user_id );
+		return $user ? $user->display_name : '?';
+	}
+
+	/**
+	 * The content as stored now, not from a cache.
+	 *
+	 * @param int $post_id The post.
+	 */
+	private static function stored_content( int $post_id ): string {
+		clean_post_cache( $post_id );
+		return (string) get_post_field( 'post_content', $post_id, 'raw' );
+	}
+
+	/**
+	 * Checks 5 to 7: not already linked, below the limit, and the anchor still matches.
+	 *
+	 * @param string $content   The content read now.
+	 * @param int    $target_id The target.
+	 * @param string $anchor    The request's anchor.
+	 * @return array{start: int, end: int}|WP_Error
+	 */
+	private static function find( string $content, int $target_id, string $anchor ) {
+		$ranker    = new Ranker();
+		$extracted = ( new Extractor() )->extract( $content );
+		$internal  = $ranker->internal( $extracted['links'] );
+		if ( $ranker->linked_urls( array( $target_id ), $internal ) ) {
+			return self::error( 'already_linked', __( 'This post already links there.', 'performant-internal-linking' ) );
+		}
+		$limit = (int) Settings::get()['link_limit'];
+		if ( count( $internal ) >= $limit ) {
+			/* translators: 1: number of internal links, 2: the limit. */
+			return self::error( 'limit', sprintf( __( 'This post already has %1$d internal links. The limit is %2$d.', 'performant-internal-linking' ), count( $internal ), $limit ) );
+		}
+		$texts = array(
+			array(
+				'key'  => '',
+				'runs' => $extracted['runs'],
+			),
+		);
+		$best  = null;
+		foreach ( ( new Matcher( Normalizer::for_site() ) )->match( $texts, $target_id )['matches'] as $hit ) {
+			if ( $hit['anchor'] === $anchor && ( null === $best || $hit['start'] < $best['start'] ) ) {
+				$best = $hit;
+			}
+		}
+		if ( ! $best ) {
+			return self::error( 'text_changed', __( 'The text has changed since this search. Search again.', 'performant-internal-linking' ) );
+		}
+		return array(
+			'start' => (int) $best['start'],
+			'end'   => (int) $best['end'],
+		);
+	}
+
+	/**
+	 * Check 9: saves, reads back, and puts the earlier content back when it is not what was meant.
+	 *
+	 * @param int    $post_id The post.
+	 * @param string $content_new     The content to save.
+	 * @param string $old     The content before.
+	 * @return WP_Error|null Null when saved.
+	 */
+	private static function save( int $post_id, string $content_new, string $old ): ?WP_Error {
+		$result = wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => wp_slash( $content_new ),
+			),
+			true
+		);
+		$read   = self::stored_content( $post_id );
+		if ( ! is_wp_error( $result ) && $read === $content_new ) {
+			return null;
+		}
+		if ( $read !== $old ) {
+			wp_update_post(
+				array(
+					'ID'           => $post_id,
+					'post_content' => wp_slash( $old ),
+				)
+			);
+		}
+		$message = is_wp_error( $result ) ? $result->get_error_message() : __( 'WordPress saved different content from the one meant.', 'performant-internal-linking' );
+		return self::error( 'save_failed', $message, 500 );
+	}
+
+	/**
+	 * What follows a successful save: the change row, the index, the stored suggestion, the log and the action.
+	 *
+	 * @param WP_Post $source    The post changed.
+	 * @param int     $target_id The target.
+	 * @param string  $anchor    The linked text.
+	 * @param string  $url       The href as written.
+	 * @return array{id: int, revision: bool}
+	 */
+	private static function record( WP_Post $source, int $target_id, string $anchor, string $url ): array {
+		global $wpdb;
+		$id = Changes::add( $source->ID, $target_id, $anchor, $url );
+		( new Indexer( new Extractor(), Normalizer::for_site() ) )->read( $source->ID );
+		$wpdb->delete( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			Lifecycle::table( 'suggestions' ),
+			array(
+				'target_id' => $target_id,
+				'source_id' => $source->ID,
+			),
+			array( '%d', '%d' )
+		); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		EventLog::record( 'link_inserted', '', array( $source->ID, $target_id ) );
+		do_action( 'perflinking_link_inserted', $id, $source->ID, $target_id ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		return array(
+			'id'       => $id,
+			'revision' => wp_revisions_enabled( $source ),
+		);
+	}
+
+	/**
+	 * An F5 error.
+	 *
+	 * @param string $code    The code after `perflinking_`.
+	 * @param string $message The message.
+	 * @param int    $status  HTTP status.
+	 */
+	private static function error( string $code, string $message, int $status = 409 ): WP_Error {
+		return new WP_Error( 'perflinking_' . $code, $message, array( 'status' => $status ) );
 	}
 }

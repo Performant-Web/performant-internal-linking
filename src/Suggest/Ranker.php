@@ -161,7 +161,7 @@ final class Ranker {
 	 * @param string[] $hrefs Every href in the texts.
 	 * @return string[]
 	 */
-	private function internal( array $hrefs ): array {
+	public function internal( array $hrefs ): array {
 		return array_values(
 			array_filter(
 				$hrefs,
@@ -266,7 +266,7 @@ final class Ranker {
 	 * @param string[] $internal Internal hrefs in the texts.
 	 * @return int[]
 	 */
-	private function linked_urls( array $ids, array $internal ): array {
+	public function linked_urls( array $ids, array $internal ): array {
 		if ( ! $internal ) {
 			return array();
 		}

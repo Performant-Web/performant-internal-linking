@@ -626,4 +626,35 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 20, $wpdb->num_queries - $before );
 		LargeFixture::remove();
 	}
+
+	public function test_post_links_needs_rights_to_edit_the_source(): void {
+		$ids    = LinkingFixture::create();
+		$run    = function () use ( $ids ) {
+			$request = new WP_REST_Request( 'POST', '/performant-linking/v1/links' );
+			$request->set_body_params(
+				array(
+					'source_id' => $ids['E'],
+					'target_id' => $ids['C'],
+					'anchor'    => 'compost heap',
+				)
+			);
+			return rest_get_server()->dispatch( $request )->get_status();
+		};
+		$before = get_post_field( 'post_content', $ids['E'], 'raw' );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $run() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $run() );
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		wp_set_current_user( $author );
+		add_filter(
+			'perflinking_capability',
+			static function () {
+				return 'read';
+			}
+		);
+		$this->assertSame( 403, $run() );
+		clean_post_cache( $ids['E'] );
+		$this->assertSame( $before, get_post_field( 'post_content', $ids['E'], 'raw' ) );
+	}
 }
