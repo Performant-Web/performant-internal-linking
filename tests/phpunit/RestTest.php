@@ -16,6 +16,7 @@ use Performant\InternalLinking\State;
 use Performant\InternalLinking\Suggest\Ranker;
 use Performant\InternalLinking\Text\Normalizer;
 use Performant\InternalLinking\Status;
+use Performant\InternalLinking\Tests\Fixtures\LargeFixture;
 use Performant\InternalLinking\Tests\Fixtures\LinkingFixture;
 use WP_REST_Request;
 use WP_UnitTestCase;
@@ -495,5 +496,134 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertContains( $ids['D'], $run() );
 		$this->assertSame( 200, $this->settings( array( 'ignored' => array( 'shipping policy' ) ) )->get_status() );
 		$this->assertNotContains( $ids['D'], $run() );
+	}
+
+	private function suggestions( string $method, int $id, array $body = array() ) {
+		$request = new WP_REST_Request( $method, '/performant-linking/v1/suggestions' );
+		$request->set_param( 'post_id', $id );
+		if ( $body ) {
+			$request->set_header( 'content-type', 'application/json' );
+			$request->set_body( wp_json_encode( $body ) );
+		}
+		return rest_get_server()->dispatch( $request );
+	}
+
+	private function block( string $id, string $content ): array {
+		return array(
+			'id'      => $id,
+			'content' => $content,
+		);
+	}
+
+	private function blocks_of( int $id ): array {
+		preg_match_all( '#<p>.*?</p>#s', get_post( $id )->post_content, $found );
+		$blocks = array();
+		foreach ( $found[0] as $i => $html ) {
+			$blocks[] = array(
+				'id'      => 'b' . $i,
+				'content' => $html,
+			);
+		}
+		return $blocks;
+	}
+
+	public function test_suggestions_post_and_get(): void {
+		$ids  = $this->indexed();
+		$post = $this->suggestions( 'POST', $ids['E'], array( 'blocks' => $this->blocks_of( $ids['E'] ) ) );
+		$this->assertSame( 200, $post->get_status() );
+		$data = $post->get_data();
+		$this->assertSame( array( $ids['A'], $ids['C'], $ids['D'], $ids['B'] ), array_map( 'intval', array_column( $data['suggestions'], 'target_id' ) ) );
+		$this->assertSame( 'insert', $data['mode'] );
+		$first = $data['suggestions'][0];
+		$this->assertSame( 'b0', $first['block_id'] );
+		$this->assertSame( '<p>Good <a href="' . get_permalink( $ids['A'] ) . '">pruning of roses</a> starts with sharp tools.</p>', $first['html'] );
+		$this->assertFalse( $data['index']['running'] );
+
+		$get = $this->suggestions( 'GET', $ids['E'] )->get_data();
+		$this->assertSame( array_column( $data['suggestions'], 'target_id' ), array_column( $get['suggestions'], 'target_id' ) );
+		$this->assertArrayNotHasKey( 'html', $get['suggestions'][0] );
+		$this->assertArrayNotHasKey( 'block_id', $get['suggestions'][0] );
+		$this->assertSame( 'copy', $get['mode'] );
+
+		add_filter( 'perflinking_can_edit', '__return_false' );
+		$copy = $this->suggestions( 'POST', $ids['E'], array( 'blocks' => $this->blocks_of( $ids['E'] ) ) )->get_data();
+		remove_all_filters( 'perflinking_can_edit' );
+		$this->assertSame( 'copy', $copy['mode'] );
+		$this->assertArrayNotHasKey( 'html', $copy['suggestions'][0] );
+	}
+
+	public function test_suggestions_errors(): void {
+		$page = self::factory()->post->create( array( 'post_type' => 'nav_menu_item' ) );
+		$id   = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$this->assertSame( 404, $this->suggestions( 'GET', $page )->get_status() );
+		$this->assertSame( 404, $this->suggestions( 'GET', 999999 )->get_status() );
+		$none = $this->suggestions( 'GET', $id );
+		$this->assertSame( 409, $none->get_status() );
+		$this->assertSame( 'perflinking_no_index', $none->get_data()['code'] );
+		$this->assertFalse( $none->get_data()['data']['building'] );
+		$this->call( 'POST', '/index' );
+		$busy = $this->suggestions( 'GET', $id );
+		$this->assertSame( 409, $busy->get_status() );
+		$this->assertTrue( $busy->get_data()['data']['building'] );
+		$this->call( 'POST', '/jobs/cancel' );
+		Runner::run_to_end( 'index' );
+
+		update_option( 'perflinking_built', '1' );
+		$big = $this->suggestions( 'POST', $id, array( 'blocks' => array( $this->block( 'a', str_repeat( 'x', 2097153 ) ) ) ) );
+		$this->assertSame( 413, $big->get_status() );
+		$this->assertSame( 'perflinking_too_large', $big->get_data()['code'] );
+		$this->assertSame( 400, $this->suggestions( 'POST', $id, array( 'blocks' => array( 'nope' ) ) )->get_status() );
+	}
+
+	public function test_suggestions_block_cap_and_draft(): void {
+		$ids    = $this->indexed();
+		$draft  = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		$blocks = array();
+		for ( $i = 0; $i < 1000; $i++ ) {
+			$blocks[] = array(
+				'id'      => 'n' . $i,
+				'content' => '<p>Nothing here.</p>',
+			);
+		}
+		$blocks[] = array(
+			'id'      => 'last',
+			'content' => '<p>Good pruning of roses starts here.</p>',
+		);
+		$data     = $this->suggestions( 'POST', $draft, array( 'blocks' => $blocks ) )->get_data();
+		$this->assertTrue( $data['partial'] );
+		$this->assertSame( array(), $data['suggestions'] );
+		$this->assertNull( $data['in_links'] );
+		$this->assertNull( $data['out_internal'] );
+		$data = $this->suggestions( 'POST', $draft, array( 'blocks' => array_slice( $blocks, 1000 ) ) )->get_data();
+		$this->assertNotEmpty( $data['suggestions'] );
+		$this->assertNull( $data['in_links'] );
+		$this->assertIsInt( $this->suggestions( 'GET', $ids['E'] )->get_data()['in_links'] );
+	}
+
+	public function test_suggestions_permissions_store_nothing(): void {
+		$ids    = $this->indexed();
+		$before = array( get_option( 'alloptions' ), $this->row( $ids['E'] ), get_post_meta( $ids['E'] ) );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->suggestions( 'GET', $ids['E'] )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->suggestions( 'GET', $ids['E'] )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertSame( 403, $this->suggestions( 'POST', $ids['E'], array( 'blocks' => $this->blocks_of( $ids['E'] ) ) )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->suggestions( 'POST', $ids['E'], array( 'blocks' => $this->blocks_of( $ids['E'] ) ) );
+		$this->assertSame( $before, array( get_option( 'alloptions' ), $this->row( $ids['E'] ), get_post_meta( $ids['E'] ) ) );
+	}
+
+	public function test_suggestions_query_budget(): void {
+		global $wpdb;
+		$ids = LargeFixture::create();
+		update_option( 'perflinking_built', '1' );
+		Settings::flush();
+		$post   = get_post( $ids['long_id'] );
+		$before = $wpdb->num_queries;
+		$result = $this->suggestions( 'POST', $post->ID, array( 'blocks' => array( $this->block( 'a', $post->post_content ) ) ) );
+		$this->assertSame( 200, $result->get_status() );
+		$this->assertLessThanOrEqual( 20, $wpdb->num_queries - $before );
+		LargeFixture::remove();
 	}
 }
