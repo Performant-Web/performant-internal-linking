@@ -43,6 +43,7 @@ final class Plugin {
 		Rest::register();
 		if ( is_admin() ) {
 			Admin\Screen::register();
+			Editor\Panel::register();
 			add_filter( 'debug_information', array( Status\Diagnostics::class, 'site_health' ) );
 		}
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
