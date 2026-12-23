@@ -117,6 +117,7 @@ Actions:
 == Changelog ==
 
 = 0.1.0 =
+* Content: Undo removes one link the plugin added, from POST /changes/<id>/undo.
 * Readme: what the plugin does, the FAQ, External services and Privacy.
 * In development.
 * New: link suggestions in copy-only mode in the classic editor and for posts the plugin must not edit: Find link suggestions, then Copy link.

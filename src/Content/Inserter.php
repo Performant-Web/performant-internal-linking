@@ -17,6 +17,7 @@ use Performant\InternalLinking\Suggest\Matcher;
 use Performant\InternalLinking\Suggest\Ranker;
 use Performant\InternalLinking\Text\Extractor;
 use Performant\InternalLinking\Text\Normalizer;
+use Performant\InternalLinking\Text\TagProcessor;
 use WP_Error;
 use WP_Post;
 
@@ -90,15 +91,132 @@ class Inserter {
 		}
 		$permalink   = (string) get_permalink( $target_id );
 		$content_new = self::wrap( $old, $found['start'], $found['end'], $permalink );
-		if ( ! current_user_can( 'unfiltered_html' ) && wp_unslash( wp_filter_post_kses( wp_slash( $content_new ) ) ) !== $content_new ) {
-			return self::error( 'would_strip', __( 'Saving this post from your account would remove markup that only an administrator may use. Ask an administrator to add this link.', 'performant-internal-linking' ) );
-		}
-		wp_save_post_revision( $source_id );
-		$failed = self::save( $source_id, $content_new, $old );
+		$failed      = self::commit( $source_id, $old, $content_new );
 		if ( $failed ) {
 			return $failed;
 		}
 		return self::record( $source, $target_id, $anchor, esc_url( $permalink ) );
+	}
+
+	/**
+	 * Undoes one inserted link (SPEC §8 F5, Undo). The caller has done the user's rights.
+	 *
+	 * @param int $change_id The change to undo.
+	 * @return array{id: int, undone: string}|WP_Error
+	 */
+	public static function undo( int $change_id ) {
+		$change = Changes::get( $change_id );
+		$source = $change ? get_post( (int) $change['source_id'] ) : null;
+		if ( ! $change || ! $source ) {
+			return self::error( 'not_found', __( 'That change does not exist.', 'performant-internal-linking' ), 404 );
+		}
+		if ( ! empty( $change['undone'] ) ) {
+			return self::error( 'already_undone', __( 'This link was already undone.', 'performant-internal-linking' ) );
+		}
+		if ( ! self::can_edit( $source ) ) {
+			return self::error( 'cannot_edit', __( 'This post is made with a page builder. Remove the link there.', 'performant-internal-linking' ) );
+		}
+		$locked = self::locked_by( $source->ID );
+		if ( $locked ) {
+			/* translators: %s: a user's display name. */
+			return self::error( 'locked', sprintf( __( '%s is editing this post. Try again when they have finished.', 'performant-internal-linking' ), $locked ) );
+		}
+		$old   = self::stored_content( $source->ID );
+		$spans = self::find_link( $old, (string) $change['url'], (string) $change['anchor'] );
+		if ( ! $spans ) {
+			return self::link_not_found( $source->ID );
+		}
+		$content_new = substr( $old, 0, $spans['open_start'] ) . substr( $old, $spans['open_end'], $spans['close_start'] - $spans['open_end'] ) . substr( $old, $spans['close_end'] );
+		$failed      = self::commit( $source->ID, $old, $content_new );
+		if ( $failed ) {
+			return $failed;
+		}
+		Changes::mark_undone( $change_id );
+		( new Indexer( new Extractor(), Normalizer::for_site() ) )->read( $source->ID );
+		EventLog::record( 'link_removed', '', array( $source->ID, (int) $change['target_id'] ) );
+		do_action( 'perflinking_link_removed', $change_id ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		$done = Changes::get( $change_id );
+		return array(
+			'id'     => $change_id,
+			'undone' => $done ? (string) $done['undone'] : gmdate( 'Y-m-d H:i:s' ),
+		);
+	}
+
+	/**
+	 * The first `a` whose href is the stored URL and whose content is exactly the stored anchor.
+	 *
+	 * @param string $html   The content.
+	 * @param string $url    The href as stored (escaped).
+	 * @param string $anchor The linked text.
+	 * @return array{open_start: int, open_end: int, close_start: int, close_end: int}|null
+	 */
+	private static function find_link( string $html, string $url, string $anchor ): ?array {
+		$want = html_entity_decode( $url, ENT_QUOTES | ENT_HTML5 );
+		$proc = new TagProcessor( $html );
+		while ( $proc->next_token() ) {
+			if ( '#tag' !== $proc->get_token_type() || 'A' !== $proc->get_tag() || $proc->is_tag_closer() ) {
+				continue;
+			}
+			if ( $want !== $proc->get_attribute( 'href' ) ) {
+				continue;
+			}
+			$span = $proc->token_span();
+			if ( ! $span ) {
+				continue;
+			}
+			$open_end = $span['start'] + $span['length'];
+			$close    = $open_end + strlen( $anchor );
+			if ( substr( $html, $open_end, strlen( $anchor ) ) === $anchor && 0 === strncasecmp( substr( $html, $close, 4 ), '</a>', 4 ) ) {
+				return array(
+					'open_start'  => $span['start'],
+					'open_end'    => $open_end,
+					'close_start' => $close,
+					'close_end'   => $close + 4,
+				);
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * 409 link_not_found, with the newest revision's screen when the post has one.
+	 *
+	 * @param int $post_id The post.
+	 */
+	private static function link_not_found( int $post_id ): WP_Error {
+		$error     = self::error( 'link_not_found', __( 'The link is no longer in the post as it was added. Check the post\'s revisions.', 'performant-internal-linking' ) );
+		$revisions = wp_get_post_revisions(
+			$post_id,
+			array(
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+			)
+		);
+		$newest    = $revisions ? reset( $revisions ) : null;
+		if ( $newest ) {
+			$error->add_data(
+				array(
+					'status'    => 409,
+					'revisions' => admin_url( 'revision.php?revision=' . absint( $newest instanceof WP_Post ? $newest->ID : $newest ) ),
+				)
+			);
+		}
+		return $error;
+	}
+
+	/**
+	 * Checks 8 and 9: refuses a save that kses would change, makes a revision, saves and reads back.
+	 *
+	 * @param int    $post_id     The post.
+	 * @param string $old         The content before.
+	 * @param string $content_new The content to save.
+	 */
+	private static function commit( int $post_id, string $old, string $content_new ): ?WP_Error {
+		if ( ! current_user_can( 'unfiltered_html' ) && wp_unslash( wp_filter_post_kses( wp_slash( $content_new ) ) ) !== $content_new ) {
+			return self::error( 'would_strip', __( 'Saving this post from your account would remove markup that only an administrator may use. Ask an administrator to change this link.', 'performant-internal-linking' ) );
+		}
+		wp_save_post_revision( $post_id );
+		return self::save( $post_id, $content_new, $old );
 	}
 
 	/**

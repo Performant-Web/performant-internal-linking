@@ -7,6 +7,7 @@
 
 namespace Performant\InternalLinking;
 
+use Performant\InternalLinking\Content\Changes;
 use Performant\InternalLinking\Content\Inserter;
 use Performant\InternalLinking\Index\Posts;
 use Performant\InternalLinking\Jobs\IndexJob;
@@ -116,6 +117,15 @@ final class Rest {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/changes/(?P<id>\\d+)/undo',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( self::class, 'undo_change' ),
+				'permission_callback' => array( self::class, 'can_undo' ),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/suggestions',
 			array(
 				array(
@@ -207,6 +217,34 @@ final class Rest {
 			return false;
 		}
 		return current_user_can( 'edit_post', (int) $request['source_id'] );
+	}
+
+	/**
+	 * Permission for POST /changes/<id>/undo: the change is loaded first, as only it names the source.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 * @return bool|\WP_Error
+	 */
+	public static function can_undo( $request ) {
+		if ( ! is_user_logged_in() ) {
+			return false;
+		}
+		$change = Changes::get( (int) $request['id'] );
+		if ( ! $change || ! get_post( (int) $change['source_id'] ) ) {
+			return new \WP_Error( 'perflinking_not_found', __( 'That change does not exist.', 'performant-internal-linking' ), array( 'status' => 404 ) );
+		}
+		return self::can() && current_user_can( 'edit_post', (int) $change['source_id'] );
+	}
+
+	/**
+	 * POST /changes/<id>/undo: removes the one link the change recorded.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function undo_change( $request ) {
+		$result = Inserter::undo( (int) $request['id'] );
+		return is_wp_error( $result ) ? $result : new \WP_REST_Response( $result, 200 );
 	}
 
 	/**
