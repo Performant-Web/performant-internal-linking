@@ -64,6 +64,14 @@ class ExtractorTest extends WP_UnitTestCase {
 		$this->assertTrue( $result['has_blocks'] );
 	}
 
+	public function test_whitespace_only_run_is_not_returned(): void {
+		$content = "<!-- wp:paragraph --><p>   </p><!-- /wp:paragraph -->\n\n<!-- wp:paragraph --><p>Rose care</p><!-- /wp:paragraph -->";
+		$result  = $this->run_of( $content );
+		$this->assertCount( 1, $result['runs'] );
+		$this->assertSame( 'Rose care', $result['runs'][0]['text'] );
+		$this->assertSame( strpos( $content, 'Rose care' ), $result['runs'][0]['start'] );
+	}
+
 	public function test_blocks(): void {
 		$this->assertSame( array( 'In a quote' ), $this->texts( "<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph --><p>In a quote</p><!-- /wp:paragraph --></blockquote>\n<!-- /wp:quote -->" ) );
 		$this->assertSame( array(), $this->texts( '<!-- wp:html --><div>Raw</div><!-- /wp:html -->' ) );
