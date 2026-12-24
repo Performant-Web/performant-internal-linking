@@ -11,6 +11,7 @@ use Performant\InternalLinking\Admin\Screen;
 use Performant\InternalLinking\Jobs\IndexJob;
 use Performant\InternalLinking\Jobs\Runner;
 use Performant\InternalLinking\Jobs\ScanJob;
+use Performant\InternalLinking\Jobs\Store;
 use Performant\InternalLinking\Lifecycle;
 use Performant\InternalLinking\Suggest\InboundScan;
 use Performant\InternalLinking\Tests\Fixtures\LinkingFixture;
@@ -160,13 +161,31 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-perflinking-scan-start', $html );
 	}
 
+	public function test_target_page_shows_the_progress_line_while_a_search_runs(): void {
+		$ids = $this->indexed_fixture();
+		Store::save(
+			ScanJob::NAME,
+			array(
+				'state'    => array( 'target_id' => $ids['C'] ),
+				'running'  => true,
+				'progress' => array(
+					'done'  => 3,
+					'total' => 10,
+				),
+			)
+		);
+		$html = $this->target_page( $ids['C'] );
+		$this->assertStringContainsString( 'Reading posts: 3 of 10', $html );
+		$this->assertStringContainsString( 'data-perflinking-searching="1"', $html );
+	}
+
 	public function test_target_page_for_a_left_out_target(): void {
 		$ids = $this->indexed_fixture();
 		$this->assertStringContainsString( 'This post is left out of link suggestions.', $this->target_page( $ids['F'] ) );
 	}
 
 	public function test_target_page_with_nothing_to_match(): void {
-		$ids = $this->indexed_fixture();
+		$this->indexed_fixture();
 		$one = self::factory()->post->create(
 			array(
 				'post_status' => 'publish',
@@ -175,7 +194,6 @@ class ScreenTest extends WP_UnitTestCase {
 		);
 		( new \Performant\InternalLinking\Index\Indexer( new \Performant\InternalLinking\Text\Extractor(), \Performant\InternalLinking\Text\Normalizer::for_site() ) )->read( $one );
 		$this->assertStringContainsString( 'This post has nothing to match yet.', $this->target_page( $one ) );
-		$this->assertNotEmpty( $ids );
 	}
 
 	public function test_target_page_without_edit_rights_offers_copy_link(): void {

@@ -23,7 +23,6 @@ test.describe( 'Posts that could link to a page', () => {
 		const row = page.locator( 'tr', { hasText: 'Composting' } );
 		await row.hover();
 		await row.getByRole( 'link', { name: 'Find posts that could link here' } ).click();
-		await expect( page.getByText( /Reading posts: \d+ of \d+/ ) ).toBeVisible( { timeout: 30_000 } );
 		const lines = page.locator( '[data-perflinking-results] li' );
 		await expect( lines ).toHaveCount( 1, { timeout: 120_000 } );
 		expect( calls.filter( ( c ) => c.startsWith( 'scan' ) ) ).toHaveLength( 1 );
@@ -39,8 +38,9 @@ test.describe( 'Posts that could link to a page', () => {
 
 		const editor = await context.newPage();
 		await editor.goto( `/wp-admin/post.php?post=${ ids.E }&action=edit` );
-		await editor.waitForTimeout( 3000 );
-		await expect( editor.locator( '.has-warning, .block-editor-warning' ) ).toHaveCount( 0 );
+		const canvas = editor.frameLocator( 'iframe[name="editor-canvas"]' );
+		await expect( canvas.locator( 'a', { hasText: 'compost heap' } ) ).toBeVisible();
+		await expect( canvas.locator( '.has-warning, .block-editor-warning' ) ).toHaveCount( 0 );
 		await editor.close();
 
 		await lines.first().getByRole( 'button', { name: 'Undo' } ).click();
