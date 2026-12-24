@@ -7,6 +7,7 @@
 
 namespace Performant\InternalLinking\Tests;
 
+use Performant\InternalLinking\Content\Changes;
 use Performant\InternalLinking\Jobs\Drain;
 use Performant\InternalLinking\Jobs\IndexJob;
 use Performant\InternalLinking\Jobs\Runner;
@@ -717,6 +718,40 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 404, $run( 999999 ) );
 		clean_post_cache( $ids['E'] );
 		$this->assertSame( $before, get_post_field( 'post_content', $ids['E'], 'raw' ) );
+	}
+
+	public function test_undo_by_a_user_without_rights_is_403_and_changes_nothing(): void {
+		IndexJob::register();
+		Settings::flush();
+		update_option( 'home', 'http://garden.test' );
+		$this->set_permalink_structure( '/%postname%/' );
+		$ids = LinkingFixture::create();
+		$this->assertTrue( IndexJob::start() );
+		Runner::run_to_end( 'index' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$insert = new WP_REST_Request( 'POST', '/performant-linking/v1/links' );
+		$insert->set_body_params(
+			array(
+				'source_id' => $ids['E'],
+				'target_id' => $ids['C'],
+				'anchor'    => 'compost heap',
+			)
+		);
+		$created = rest_get_server()->dispatch( $insert );
+		$this->assertSame( 201, $created->get_status() );
+		$id  = $created->get_data()['id'];
+		$run = static function () use ( $id ) {
+			return rest_get_server()->dispatch( new WP_REST_Request( 'POST', '/performant-linking/v1/changes/' . $id . '/undo' ) )->get_status();
+		};
+		clean_post_cache( $ids['E'] );
+		$linked = get_post_field( 'post_content', $ids['E'], 'raw' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $run() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( 403, $run() );
+		clean_post_cache( $ids['E'] );
+		$this->assertSame( $linked, get_post_field( 'post_content', $ids['E'], 'raw' ) );
+		$this->assertEmpty( Changes::get( $id )['undone'] );
 	}
 
 	public function test_post_links_answers_201_then_409(): void {
