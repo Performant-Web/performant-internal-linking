@@ -144,14 +144,49 @@ class CliTest extends WP_UnitTestCase {
 
 	public function test_inbound_prints_results_and_changes_no_post(): void {
 		$this->build();
+		// Four more posts score 90 against C, like E. They are created oldest first, so
+		// id order and modified order differ: the modified tie-break is what is checked.
+		// Two share a modified date, so source_id breaks that tie.
+		$oldest = $this->add_mention( '2025-02-01 00:00:00' );
+		$newer  = $this->add_mention( '2025-04-01 00:00:00' );
+		$first  = $this->add_mention( '2025-03-01 00:00:00' );
+		$second = $this->add_mention( '2025-03-01 00:00:00' );
 		$before = $this->contents();
-		$this->assertSame( 0, $this->run_cli( 'inbound', array( (string) $this->ids['A'] ) ) );
+
+		$this->assertSame( 0, $this->run_cli( 'inbound', array( (string) $this->ids['C'] ) ) );
 		$this->assertSame( array( 'source_id', 'source_title', 'source', 'score', 'anchor' ), end( WP_CLI::$tables )['fields'] );
-		$scores = $this->column( 'score' );
-		$sorted = $scores;
-		rsort( $sorted );
-		$this->assertSame( $sorted, $scores );
+		$this->assertNotEmpty( end( WP_CLI::$tables )['rows'] );
+		// Score descending, then modified descending, then source_id ascending.
+		$this->assertSame( array( $this->ids['E'], $newer, $first, $second, $oldest ), $this->column( 'source_id' ) );
 		$this->assertSame( $before, $this->contents() );
+	}
+
+	/**
+	 * Adds a published post that mentions "compost heap" and is indexed, modified on the given date.
+	 *
+	 * @param string $modified The post's modified date, UTC.
+	 * @return int Its id.
+	 */
+	private function add_mention( string $modified ): int {
+		global $wpdb;
+		$id = self::factory()->post->create(
+			array(
+				'post_status'  => 'publish',
+				'post_title'   => 'Mention ' . $modified,
+				'post_content' => '<!-- wp:paragraph --><p>Our compost heap is warm.</p><!-- /wp:paragraph -->',
+			)
+		);
+		$wpdb->replace( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			Lifecycle::table( 'posts' ),
+			array(
+				'post_id'   => $id,
+				'post_type' => 'post',
+				'modified'  => $modified,
+				'state'     => 'indexed',
+				'queued'    => 0,
+			)
+		);
+		return $id;
 	}
 
 	public function test_inbound_exits_1_for_a_left_out_post_and_2_for_an_unknown_one(): void {
@@ -164,7 +199,8 @@ class CliTest extends WP_UnitTestCase {
 	public function test_commands_before_any_index_say_to_build_it(): void {
 		foreach ( array( 'list', 'suggest', 'inbound' ) as $method ) {
 			WP_CLI::reset();
-			$this->assertSame( 1, $this->run_cli( $method, array( (string) $this->ids['A'] ) ), $method );
+			$args = 'list' === $method ? array() : array( (string) $this->ids['A'] );
+			$this->assertSame( 1, $this->run_cli( $method, $args ), $method );
 			$this->assert_error( self::BUILD_FIRST );
 		}
 	}
