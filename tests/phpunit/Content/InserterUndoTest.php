@@ -155,7 +155,9 @@ class InserterUndoTest extends WP_UnitTestCase {
 		$this->set_permalink_structure( '' );
 		$before = $this->content();
 		$id     = $this->insert();
-		$this->assertStringContainsString( '&#038;', Changes::get( $id )['url'] . '&#038;' );
+		$url    = get_permalink( $this->ids['C'] );
+		$this->assertSame( $url, Changes::get( $id )['url'] );
+		$this->assertStringContainsString( esc_url( $url ), $this->content() );
 		$this->assertIsArray( Inserter::undo( $id ) );
 		$this->assertSame( $before, $this->content() );
 	}
