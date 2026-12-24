@@ -17,6 +17,7 @@ use Performant\InternalLinking\Lifecycle;
 use Performant\InternalLinking\Settings;
 use Performant\InternalLinking\State;
 use Performant\InternalLinking\Tests\Fixtures\LinkingFixture;
+use Performant\InternalLinking\Tests\Fixtures\OurQueries;
 use WP_UnitTestCase;
 
 /**
@@ -229,12 +230,13 @@ class InserterInsertTest extends WP_UnitTestCase {
 				return $pre;
 			}
 		);
-		global $wpdb;
-		$wpdb->queries = array();
-		$start         = $wpdb->num_queries;
-		$this->assertIsArray( $this->insert() );
+		list( $result, $insert_queries ) = OurQueries::measure( fn() => $this->insert() );
+		$this->assertIsArray( $result );
+		$this->assertLessThanOrEqual( 30, $insert_queries, 'the insert' );
+
+		list( $undone, $undo_queries ) = OurQueries::measure( static fn() => Inserter::undo( $result['id'] ) );
+		$this->assertIsArray( $undone );
+		$this->assertLessThanOrEqual( 30, $undo_queries, 'the undo' );
 		$this->assertSame( 0, $http );
-		// Includes WordPress's own queries in wp_update_post(), so well above ours; a loose guard.
-		$this->assertLessThan( 120, $wpdb->num_queries - $start );
 	}
 }

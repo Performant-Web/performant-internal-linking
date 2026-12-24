@@ -8,6 +8,7 @@
 namespace Performant\InternalLinking\Tests;
 
 use Performant\InternalLinking\Jobs\Drain;
+use Performant\InternalLinking\Jobs\IndexJob;
 use Performant\InternalLinking\Jobs\Runner;
 use Performant\InternalLinking\Jobs\Store;
 use Performant\InternalLinking\Lifecycle;
@@ -716,5 +717,42 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 404, $run( 999999 ) );
 		clean_post_cache( $ids['E'] );
 		$this->assertSame( $before, get_post_field( 'post_content', $ids['E'], 'raw' ) );
+	}
+
+	public function test_post_links_answers_201_then_409(): void {
+		IndexJob::register();
+		Settings::flush();
+		update_option( 'home', 'http://garden.test' );
+		$this->set_permalink_structure( '/%postname%/' );
+		$ids = LinkingFixture::create();
+		$this->assertTrue( IndexJob::start() );
+		Runner::run_to_end( 'index' );
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user );
+		}
+		wp_set_current_user( $user );
+		$post = function () use ( $ids ) {
+			$request = new WP_REST_Request( 'POST', '/performant-linking/v1/links' );
+			$request->set_body_params(
+				array(
+					'source_id' => $ids['E'],
+					'target_id' => $ids['C'],
+					'anchor'    => 'compost heap',
+				)
+			);
+			return rest_get_server()->dispatch( $request );
+		};
+
+		$first = $post();
+		$this->assertSame( 201, $first->get_status() );
+		$data = $first->get_data();
+		$this->assertArrayHasKey( 'id', $data );
+		$this->assertArrayHasKey( 'revision', $data );
+		$this->assertStringContainsString( esc_url( get_permalink( $ids['C'] ) ), get_post_field( 'post_content', $ids['E'], 'raw' ) );
+
+		$second = $post();
+		$this->assertSame( 409, $second->get_status() );
+		$this->assertSame( 'perflinking_already_linked', $second->get_data()['code'] );
 	}
 }
