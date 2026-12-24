@@ -178,6 +178,23 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 'Nothing to save.', $this->save( $id, array() )->get_data()['message'] );
 	}
 
+	/**
+	 * Each limit itself is allowed: this fails if a rule check is off by one.
+	 */
+	public function test_keyword_rules_allow_the_limits(): void {
+		$id    = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$cases = array(
+			'10 keywords'   => array( 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10' ),
+			'80 characters' => array( str_repeat( 'x', 80 ) ),
+			'6 words'       => array( 'one two three four five six' ),
+		);
+		foreach ( $cases as $limit => $keywords ) {
+			$response = $this->save( $id, array( 'keywords' => $keywords ) );
+			$this->assertSame( 200, $response->get_status(), $limit );
+			$this->assertSame( $keywords, get_post_meta( $id, '_perflinking_keywords', true ), $limit );
+		}
+	}
+
 	public function test_keywords_are_stored_and_drained(): void {
 		global $wpdb;
 		$ids      = $this->indexed();
