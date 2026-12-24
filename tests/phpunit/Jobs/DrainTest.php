@@ -125,12 +125,18 @@ class DrainTest extends WP_UnitTestCase {
 	}
 
 	public function test_queued_row_is_read(): void {
-		$old = $this->row( 'E' )['indexed'];
-		$this->set( 'E', array( 'queued' => 1 ) );
-		sleep( 1 );
+		$old = '2020-01-01 00:00:00';
+		$this->set(
+			'E',
+			array(
+				'queued'  => 1,
+				'indexed' => $old,
+			)
+		);
 		Drain::run();
 		$row = $this->row( 'E' );
 		$this->assertSame( 'indexed', $row['state'] );
+		$this->assertSame( '0', $row['queued'] );
 		$this->assertGreaterThan( $old, $row['indexed'] );
 	}
 
@@ -254,6 +260,11 @@ class DrainTest extends WP_UnitTestCase {
 		Lifecycle::activate();
 		Lifecycle::activate();
 		$this->assertNotFalse( wp_next_scheduled( 'perflinking_job_drain' ) );
-		$this->assertCount( 1, _get_cron_array() ? array_filter( array_merge( ...array_map( 'array_keys', array_values( _get_cron_array() ) ) ), static fn( $h ) => 'perflinking_job_drain' === $h ) : array() );
+
+		$count = 0;
+		foreach ( _get_cron_array() as $hooks ) {
+			$count += isset( $hooks['perflinking_job_drain'] ) ? 1 : 0;
+		}
+		$this->assertSame( 1, $count );
 	}
 }
