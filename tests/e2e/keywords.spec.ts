@@ -24,9 +24,19 @@ test.describe( 'Keywords panel', () => {
 		await expect( page.getByText( 'Saved. Changes apply within a few minutes.' ) ).toBeVisible();
 		expect( wpCli( `post meta get ${ postId } _perflinking_keywords --format=json` ) ).toContain( 'garden tools' );
 
+		// The route drops a repeat of a stored keyword (SPEC §8 F2): after the save the field shows what was stored.
+		const repeatSaved = page.waitForResponse( ( r ) => r.url().includes( 'post-settings' ) && r.request().method() === 'POST' );
+		await keywords.fill( 'Garden Tools' );
+		await keywords.press( 'Enter' );
+		await repeatSaved;
+		const stored: string[] = JSON.parse( wpCli( `post meta get ${ postId } _perflinking_keywords --format=json` ) );
+		expect( stored ).toContain( 'garden tools' );
+		await expect( page.locator( '.components-form-token-field__token' ) ).toHaveCount( stored.length );
+
 		await keywords.fill( 'one two three four five six seven' );
 		await keywords.press( 'Enter' );
-		await expect( page.getByText( 'Use 1 to 6 words' ) ).toBeVisible();
+		// The panel's own refusal (the error paragraph), not the route's "Could not save" note.
+		await expect( page.locator( '.perflinking-error' ) ).toHaveText( 'Use 1 to 6 words' );
 		await expect( page.getByText( 'one two three four five six seven' ) ).toHaveCount( 0 );
 
 		for ( let i = 1; i <= 9; i++ ) {
@@ -35,7 +45,7 @@ test.describe( 'Keywords panel', () => {
 		}
 		await keywords.fill( 'eleventh' );
 		await keywords.press( 'Enter' );
-		await expect( page.getByText( '10 keywords at most' ) ).toBeVisible();
+		await expect( page.locator( '.perflinking-error' ) ).toHaveText( '10 keywords at most' );
 
 		await page.getByLabel( 'Leave this post out of link suggestions' ).check();
 		await expect( page.getByText( 'Saved. Changes apply within a few minutes.' ) ).toBeVisible();
