@@ -9,6 +9,7 @@ namespace Performant\InternalLinking\Tests\Jobs;
 
 use Performant\InternalLinking\EventLog;
 use Performant\InternalLinking\Index\Links;
+use Performant\InternalLinking\Jobs\Drain;
 use Performant\InternalLinking\Jobs\IndexJob;
 use Performant\InternalLinking\Jobs\Runner;
 use Performant\InternalLinking\Lifecycle;
@@ -90,7 +91,7 @@ class IndexJobTest extends WP_UnitTestCase {
 		$this->assertSame( '1', get_option( 'perflinking_built' ) );
 		$this->assertSame( 1, (int) $this->row( 'D' )['in_menu'] );
 		$this->assertSame( 1, (int) $this->row( 'F' )['left_out'] );
-		$this->assertSame( 1, (int) $this->row( 'A' )['in_links'] );
+		$this->assert_f1_counts_and_phrases();
 		$this->assertNotFalse( wp_next_scheduled( 'perflinking_job_drain' ) );
 		$state = State::get();
 		$this->assertSame( 'ok', $state['last_result'] );
@@ -98,6 +99,24 @@ class IndexJobTest extends WP_UnitTestCase {
 		foreach ( $this->ids as $key => $id ) {
 			$this->assertSame( $before[ $key ], get_post_field( 'post_content', $id ) );
 		}
+	}
+
+	private function assert_f1_counts_and_phrases(): void {
+		foreach ( array_keys( $this->ids ) as $key ) {
+			if ( ! in_array( $key, array( 'H', 'I' ), true ) ) {
+				$this->assertSame( in_array( $key, array( 'A', 'D' ), true ) ? 1 : 0, (int) $this->row( $key )['in_links'], "in_links $key" );
+			}
+		}
+		$this->assertSame( 2, (int) $this->row( 'B' )['out_internal'] );
+		$this->assertSame( 0, (int) $this->row( 'E' )['out_internal'] );
+		$this->assertSame( 1, (int) $this->row( 'E' )['out_external'] );
+		$this->assertSame( 1, $this->phrases( 'A' )['keyword:pruning rose'] ?? 0 );
+		$this->assertArrayHasKey( 'title:rose pruning guide', $this->phrases( 'A' ) );
+		$b = array_filter( $this->phrases( 'B' ), static fn( $k ) => 0 === strpos( $k, 'title:' ), ARRAY_FILTER_USE_KEY );
+		$this->assertSame( array( 'title:choose best secateur garden' => 3 ), $b );
+		$this->assertArrayHasKey( 'heading:turning heap weekly', $this->phrases( 'C' ) );
+		$this->assertSame( array(), array_filter( array_keys( $this->phrases( 'C' ) ), static fn( $k ) => 0 === strpos( $k, 'title:' ) ) );
+		$this->assertSame( array(), $this->phrases( 'F' ) );
 	}
 
 	public function test_cap_keeps_the_newest(): void {
@@ -140,7 +159,7 @@ class IndexJobTest extends WP_UnitTestCase {
 		$this->assertTrue( IndexJob::start() );
 		do {
 			Runner::run_batch( 'index', false );
-		} while ( 'read' !== ( \Performant\InternalLinking\Tests\Jobs\store_state()['step'] ?? '' ) );
+		} while ( 'read' !== ( store_state()['step'] ?? '' ) );
 		Runner::run_batch( 'index', false );
 		$this->assertSame( 50, $this->rows( "state <> 'new'" ) );
 	}
@@ -161,7 +180,7 @@ class IndexJobTest extends WP_UnitTestCase {
 	public function test_cancel_before_menus_marks_menus_dirty(): void {
 		$this->assertTrue( IndexJob::start() );
 		Runner::run_batch( 'index', false );
-		$this->assertSame( 'menus', \Performant\InternalLinking\Tests\Jobs\store_state()['step'] );
+		$this->assertSame( 'menus', store_state()['step'] );
 		IndexJob::cancel();
 		Runner::run_batch( 'index', false );
 		$this->assertTrue( State::get()['menus_dirty'] );
@@ -169,14 +188,138 @@ class IndexJobTest extends WP_UnitTestCase {
 	}
 
 	public function test_cancel_during_read_keeps_results(): void {
+		add_filter( 'perflinking_max_posts', static fn() => 1000 );
+		$this->factory()->post->create_many( 120, array( 'post_content' => 'x' ) );
 		$this->assertTrue( IndexJob::start() );
 		do {
 			Runner::run_batch( 'index', false );
-		} while ( 'read' !== \Performant\InternalLinking\Tests\Jobs\store_state()['step'] );
+		} while ( 'read' !== store_state()['step'] );
 		Runner::run_batch( 'index', false );
+		$read = $this->ids_where( "state = 'indexed'" );
+		$this->assertCount( 50, $read );
 		IndexJob::cancel();
 		Runner::run_batch( 'index', false );
-		$this->assertSame( 7, $this->rows( "state = 'indexed'" ) + $this->rows( 'queued = 1' ) - $this->rows( "state = 'indexed' AND queued = 1" ) );
+
+		$total = $this->rows();
+		$this->assertGreaterThan( 120, $total );
+		$this->assertEqualsCanonicalizing( $read, $this->ids_where( "state = 'indexed'" ) );
+		$this->assertSame( 0, $this->rows( 'queued = 1 AND state = \'indexed\'' ) );
+		$this->assertSame( $total - 50, $this->rows( 'queued = 1' ) );
+		$this->assertSame( 0, $this->rows( "state = 'new' AND queued = 0" ) );
+		$this->assertFalse( Runner::is_running( 'index' ) );
+
+		$runs = 0;
+		while ( $this->rows( 'queued = 1' ) > 0 && ++$runs <= 20 ) {
+			Drain::run();
+		}
+		$this->assertSame( 0, $this->rows( 'queued = 1' ) );
+		$this->assertSame( $total, $this->rows( "state = 'indexed'" ) );
+	}
+
+	/**
+	 * Post ids of the rows matching a condition.
+	 *
+	 * @param string $where SQL condition.
+	 * @return array<int,int>
+	 */
+	private function ids_where( string $where ): array {
+		global $wpdb;
+		return array_map( 'intval', $wpdb->get_col( 'SELECT post_id FROM ' . $this->table() . ' WHERE ' . $where ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+	}
+
+	/**
+	 * Phrases of a fixture post as "source:phrase" => stored rows.
+	 *
+	 * @param string $key Fixture key.
+	 * @return array<string,int>
+	 */
+	private function phrases( string $key ): array {
+		global $wpdb;
+		$out  = array();
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT source, phrase FROM ' . Lifecycle::table( 'phrases' ) . ' WHERE post_id = %d', $this->ids[ $key ] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		foreach ( $rows as $r ) {
+			$k         = $r->source . ':' . $r->phrase;
+			$out[ $k ] = ( $out[ $k ] ?? 0 ) + 1;
+		}
+		return $out;
+	}
+
+	public function test_lowered_cap_removes_the_oldest_rows(): void {
+		$this->run_index();
+		$this->assertSame( 7, $this->rows() );
+		add_filter( 'perflinking_max_posts', static fn() => 5 );
+		$this->run_index();
+		$this->assertSame( 5, $this->rows() );
+		$this->assertNull( $this->row( 'A' ) );
+		$this->assertNull( $this->row( 'B' ) );
+		foreach ( array( 'C', 'D', 'E', 'F', 'G' ) as $key ) {
+			$this->assertNotNull( $this->row( $key ), $key );
+		}
+		$this->assertSame( 7, State::get()['total'] );
+	}
+
+	public function test_a_failing_post_is_counted_and_the_run_goes_on(): void {
+		global $wpdb;
+		$bad    = $this->ids['G'];
+		$phrase = Lifecycle::table( 'phrases' );
+		$fail   = static function ( $sql ) use ( $bad, $phrase ) {
+			if ( 0 === strpos( $sql, "INSERT INTO {$phrase}" ) && false !== strpos( $sql, "VALUES ({$bad}," ) ) {
+				return 'SELECT * FROM perflinking_no_such_table';
+			}
+			return $sql;
+		};
+		add_filter( 'query', $fail );
+		$wpdb->suppress_errors( true );
+		$this->run_index();
+		$wpdb->suppress_errors( false );
+		remove_filter( 'query', $fail );
+		$wpdb->last_error = '';
+
+		$row = $this->row( 'G' );
+		$this->assertSame( 'failed', $row['state'] );
+		$this->assertNotSame( '', (string) $row['detail'] );
+		$this->assertSame( 1, $this->rows( "state = 'failed'" ) );
+		$this->assertSame( 6, $this->rows( "state = 'indexed'" ) );
+		$this->assertSame( 1, (int) store_state()['failed'] );
+		$this->assertSame( 'ok', State::get()['last_result'] );
+	}
+
+	public function test_a_throw_outside_a_post_is_recorded_and_rethrown(): void {
+		$table = Lifecycle::table( 'posts' );
+		$boom  = static function ( $sql ) use ( $table ) {
+			if ( 0 === strpos( $sql, "INSERT INTO {$table}" ) ) {
+				throw new \RuntimeException( 'inventory boom' );
+			}
+			return $sql;
+		};
+		add_filter( 'query', $boom );
+		$state = array(
+			'step'       => 'inventory',
+			'first'      => true,
+			'cursor'     => null,
+			'position'   => 0,
+			'qualifying' => 0,
+			'failed'     => 0,
+			'done'       => 0,
+			'total'      => 0,
+		);
+		try {
+			IndexJob::step( $state, microtime( true ) + 20 );
+			$this->fail( 'step() should rethrow.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'inventory boom', $e->getMessage() );
+		}
+		$this->assertSame( 'error', State::get()['last_result'] );
+		$this->assertSame( 'inventory boom', State::get()['last_error'] );
+
+		// Through the runner the failure is kept on the job and the run is not marked done.
+		$this->assertTrue( IndexJob::start() );
+		Runner::run_batch( 'index', false );
+		remove_filter( 'query', $boom );
+		$job = \Performant\InternalLinking\Jobs\Store::load( 'index' );
+		$this->assertSame( 'inventory boom', $job['last_error'] );
+		$this->assertSame( 1, (int) $job['failures'] );
+		$this->assertSame( 'error', State::get()['last_result'] );
 	}
 
 	public function test_unpublished_post_is_removed(): void {
