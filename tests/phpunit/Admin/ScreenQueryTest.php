@@ -9,7 +9,7 @@
 
 namespace Performant\InternalLinking\Tests\Admin;
 
-use Performant\InternalLinking\Admin\LinksTable;
+use Performant\InternalLinking\Admin\LinksQuery;
 use Performant\InternalLinking\Admin\Screen;
 use Performant\InternalLinking\EventLog;
 use Performant\InternalLinking\Index\Links;
@@ -124,7 +124,7 @@ class ScreenQueryTest extends WP_UnitTestCase {
 	public function test_each_views_count_equals_its_rows(): void {
 		$this->index_fixture();
 		$counts = Screen::links_table( array() )->view_counts();
-		foreach ( LinksTable::VIEWS as $view ) {
+		foreach ( LinksQuery::VIEWS as $view ) {
 			$html = $this->render( array( 'view' => $view ) );
 			$this->assertStringContainsString( '(' . $counts[ $view ] . ')', $html );
 			$this->assertCount( $counts[ $view ], $this->letters( $html ), $view );
@@ -149,6 +149,21 @@ class ScreenQueryTest extends WP_UnitTestCase {
 		$this->index_fixture();
 		$this->assertSame( array( 'A' ), $this->listed( array( 's' => 'rose' ) ) );
 		$this->assertSame( array( 'D' ), $this->listed( array( 'post_type' => 'page' ) ) );
+	}
+
+	public function test_a_search_keeps_the_sort_and_the_type_filter(): void {
+		$this->index_fixture();
+		$html = $this->render(
+			array(
+				's'         => 'rose',
+				'orderby'   => 'words',
+				'order'     => 'desc',
+				'post_type' => 'page',
+			)
+		);
+		$this->assertStringContainsString( '<input type="hidden" name="orderby" value="words">', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="order" value="desc">', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="post_type" value="page">', $html );
 	}
 
 	public function test_empty_state_and_the_note(): void {
