@@ -401,7 +401,23 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertTrue( Runner::is_running( 'scan' ) );
 		$this->assertSame( $ids['C'], $this->call( 'GET', '/status' )->get_data()['scan']['target_id'] );
 
+		// A row already stored for C: a refused search must leave it alone (the busy check runs before the delete).
+		global $wpdb;
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			Lifecycle::table( 'suggestions' ),
+			array(
+				'target_id' => $ids['C'],
+				'source_id' => $ids['E'],
+				'source'    => 'seo',
+				'score'     => 90,
+				'anchor'    => 'compost heap',
+				'before'    => '',
+				'after'     => '',
+				'created'   => gmdate( 'Y-m-d H:i:s' ),
+			)
+		);
 		$this->assert_refused( $this->scan( $ids['C'] ), 409, 'perflinking_busy' );
+		$this->assertSame( 1, (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Lifecycle::table( 'suggestions' ) . ' WHERE target_id = %d', $ids['C'] ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
 		$this->assert_refused( $this->call( 'POST', '/index' ), 409, 'perflinking_busy' );
 	}
 
