@@ -94,15 +94,43 @@ class LinksTest extends WP_UnitTestCase {
 	public function test_resolve_unresolved(): void {
 		$upload = wp_get_upload_dir()['baseurl'] . '/2026/01/a.png';
 		$this->assertSame( 0, Links::resolve( $upload, 0 ) );
+		// A draft gets no posts-table row, so it must not resolve even when the URL reaches url_to_postid().
 		$draft = self::factory()->post->create(
 			array(
 				'post_type'   => 'page',
 				'post_title'  => 'Hidden Draft',
 				'post_status' => 'draft',
+				'post_name'   => 'hidden-draft',
 			)
 		);
-		$this->track( $draft );
-		$this->assertSame( 0, Links::resolve( '/?page_id=' . $draft, 0 ) );
+		$this->map_slug_to( 'hidden-draft', $draft );
+		$this->assertSame( 0, Links::resolve( '/hidden-draft/', 0 ) );
+		// Same URL route for a published page with a row: proves the URL does reach url_to_postid().
+		$page = $this->page( 'Published Page' );
+		$this->map_slug_to( 'published-page', $page );
+		$this->assertSame( $page, Links::resolve( '/published-page/', 0 ) );
+	}
+
+	/**
+	 * Make url_to_postid() return $id for URLs ending in /$slug/.
+	 *
+	 * @param string $slug The last path segment, without slashes.
+	 * @param int    $id   The post ID to return for it.
+	 */
+	private function map_slug_to( string $slug, int $id ): void {
+		add_filter(
+			'url_to_postid',
+			function ( $found, $url = '' ) use ( $slug, $id ) {
+				$needle = '/' . $slug . '/';
+				if ( '' !== $url ) {
+					return false !== strpos( $url, $needle ) ? $id : $found;
+				}
+				// WordPress versions that filter the URL before lookup: send it to the ID by query string.
+				return false !== strpos( (string) $found, $needle ) ? home_url( '/?page_id=' . $id ) : $found;
+			},
+			10,
+			2
+		);
 	}
 
 	public function test_resolve_front_page(): void {
@@ -148,15 +176,44 @@ class LinksTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->rows() );
 	}
 
-	public function test_cap_stores_nothing_but_counts(): void {
-		$target = $this->page( 'Target' );
-		$a      = $this->page( 'A' );
-		$b      = $this->page( 'B' );
-		Links::replace( $a, array( '/target/' ) );
-		add_filter( 'perflinking_max_link_rows', fn() => count( $this->rows() ) );
-		$result = Links::replace( $b, array( '/target/' ) );
+	public function test_cap_stores_what_fits_and_counts(): void {
+		$t1 = $this->page( 'T1' );
+		$t2 = $this->page( 'T2' );
+		$u  = $this->page( 'U' );
+		$a  = $this->page( 'A' );
+		Links::replace( $u, array( '/t2/' ) );
+		$cap = 1;
+		add_filter(
+			'perflinking_max_link_rows',
+			function () use ( &$cap ) {
+				return $cap;
+			}
+		);
+		// Room for 1 of U's 2 new pairs: one row is stored, both links are counted.
+		$result = Links::replace( $u, array( '/t1/', '/t2/' ) );
+		$this->assertSame( 2, $result['out_internal'] );
+		$this->assertSame( array( array( $u, $t1 ) ), $this->pairs() );
+		$this->assertEqualsCanonicalizing( array( $t1, $t2 ), $result['targets'] );
+		// Cap already met by A's row: U's old row is deleted and nothing new is stored.
+		$cap = 2;
+		Links::replace( $a, array( '/t1/' ) );
+		$cap    = 1;
+		$result = Links::replace( $u, array( '/t2/' ) );
 		$this->assertSame( 1, $result['out_internal'] );
-		$this->assertCount( 1, $this->rows() );
+		$this->assertSame( array( array( $a, $t1 ) ), $this->pairs() );
+		$this->assertSame( array( $t1 ), $result['targets'] );
+	}
+
+	/**
+	 * The (source, target) pairs in the links table, in order.
+	 *
+	 * @return list<array{0:int,1:int}>
+	 */
+	private function pairs(): array {
+		return array_map(
+			fn( $row ) => array( (int) $row['source_id'], (int) $row['target_id'] ),
+			$this->rows()
+		);
 	}
 
 	public function test_memo(): void {
@@ -164,9 +221,9 @@ class LinksTest extends WP_UnitTestCase {
 		$calls = 0;
 		add_filter(
 			'url_to_postid',
-			function ( $url ) use ( &$calls ) {
+			function () use ( &$calls ) {
 				++$calls;
-				return $url;
+				return 0;
 			}
 		);
 		Links::resolve( '/target/', 0 );
