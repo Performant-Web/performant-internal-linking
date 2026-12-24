@@ -10,13 +10,16 @@ import { setPluginStatus } from '../utils/main-flow';
 // own nonce for an action (`nonce_for`).
 const REST: string[] = [
 	'/performant-linking/v1', // the namespace's index, which WordPress adds
+	'/performant-linking/v1/changes/(?P<id>\\d+)/undo', // POST, #108
 	'/performant-linking/v1/dismiss',
 	'/performant-linking/v1/index',
 	'/performant-linking/v1/jobs/cancel',
+	'/performant-linking/v1/links', // POST, #106
 	'/performant-linking/v1/post-settings',
 	'/performant-linking/v1/scan',
 	'/performant-linking/v1/settings',
 	'/performant-linking/v1/status',
+	'/performant-linking/v1/suggestions', // POST and GET, #98
 ];
 // The routes that change something, and the one that only reads, as [ method, route ].
 const ROUTES: [ string, string ][] = [
@@ -28,6 +31,10 @@ const ROUTES: [ string, string ][] = [
 	[ 'DELETE', '/performant-linking/v1/dismiss' ],
 	[ 'POST', '/performant-linking/v1/settings' ],
 	[ 'POST', '/performant-linking/v1/post-settings' ],
+	[ 'POST', '/performant-linking/v1/links' ],
+	[ 'POST', '/performant-linking/v1/changes/1/undo' ],
+	[ 'POST', '/performant-linking/v1/suggestions' ],
+	[ 'GET', '/performant-linking/v1/suggestions' ],
 ];
 const AJAX: string[] = [];
 const ADMIN_POST: string[] = [];
@@ -52,11 +59,12 @@ test.describe( 'Org pain suite: our entry points', () => {
 	} );
 
 	// Anonymous: no cookie, so no user; every route answers 401 and nothing runs. Through ?rest_route=, so
-	// the test does not depend on the site's permalinks.
+	// the test does not depend on the site's permalinks. The body is valid for every route, as WordPress
+	// checks the arguments before the permission callback.
 	for ( const [ method, route ] of ROUTES ) {
 		test( `${ method } ${ route } refuses an anonymous visitor`, async ( { browser, baseURL } ) => {
 			const visitor = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
-			const response = await visitor.request.fetch( `${ baseURL }/?rest_route=${ route }`, { method, data: { post_id: 1, source_id: 1, target_id: 2 } } );
+			const response = await visitor.request.fetch( `${ baseURL }/?rest_route=${ route }`, { method, data: { post_id: 1, source_id: 1, target_id: 2, anchor: 'a link', blocks: [ { id: 'b1', content: 'text' } ] } } );
 			expect( response.status() ).toBe( 401 );
 			await visitor.close();
 		} );
