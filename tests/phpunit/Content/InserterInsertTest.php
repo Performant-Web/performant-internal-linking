@@ -232,11 +232,11 @@ class InserterInsertTest extends WP_UnitTestCase {
 		);
 		list( $result, $insert_queries ) = OurQueries::measure( fn() => $this->insert() );
 		$this->assertIsArray( $result );
-		$this->assertLessThanOrEqual( 30, $insert_queries, 'the insert' );
+		$this->assertLessThanOrEqual( 30, $insert_queries, sprintf( 'the insert: %d of ours', $insert_queries ) );
 
 		list( $undone, $undo_queries ) = OurQueries::measure( static fn() => Inserter::undo( $result['id'] ) );
 		$this->assertIsArray( $undone );
-		$this->assertLessThanOrEqual( 30, $undo_queries, 'the undo' );
+		$this->assertLessThanOrEqual( 30, $undo_queries, sprintf( 'the undo: %d of ours', $undo_queries ) );
 		$this->assertSame( 0, $http );
 	}
 }
