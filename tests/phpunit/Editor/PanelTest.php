@@ -32,6 +32,8 @@ class PanelTest extends WP_UnitTestCase {
 		$GLOBALS['post'] = get_post( $this->post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		wp_dequeue_script( Panel::HANDLE );
 		wp_deregister_script( Panel::HANDLE );
+		wp_dequeue_script( Panel::LIST_HANDLE );
+		wp_deregister_script( Panel::LIST_HANDLE );
 	}
 
 	public function tear_down() {
@@ -50,6 +52,8 @@ class PanelTest extends WP_UnitTestCase {
 		set_current_screen( 'post' );
 		Panel::enqueue_block();
 		$this->assertTrue( wp_script_is( Panel::HANDLE, 'enqueued' ) );
+		$this->assertTrue( wp_script_is( Panel::LIST_HANDLE, 'enqueued' ) );
+		$this->assertContains( Panel::LIST_HANDLE, wp_scripts()->registered[ Panel::HANDLE ]->deps );
 		$json = $this->inline();
 		$this->assertStringContainsString( '"keywords":["alpha","beta"]', $json );
 		$this->assertStringContainsString( '"leftOut":false', $json );
@@ -72,6 +76,7 @@ class PanelTest extends WP_UnitTestCase {
 		set_current_screen( 'post' );
 		Panel::enqueue_block();
 		$this->assertFalse( wp_script_is( Panel::HANDLE, 'enqueued' ) );
+		$this->assertFalse( wp_script_is( Panel::LIST_HANDLE, 'enqueued' ) );
 	}
 
 	public function test_nothing_for_attachment() {

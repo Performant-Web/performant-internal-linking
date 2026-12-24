@@ -13,11 +13,13 @@ use Performant\InternalLinking\Plugin;
 use WP_Post;
 
 /**
- * Loads editor.js on the editors of tracked content types and adds the classic meta box's frame (SPEC §8 F2, §9).
+ * Loads editor.js (and editor-suggestions.js) on the editors of tracked content types and adds the classic meta box's frame (SPEC §8 F2, §9).
  */
 final class Panel {
 
 	const HANDLE = 'perflinking-editor';
+
+	const LIST_HANDLE = 'perflinking-editor-suggestions';
 
 	/**
 	 * Hook in. Only called in wp-admin, so visitors' pages are untouched.
@@ -108,7 +110,11 @@ final class Panel {
 	 * @param string  $editor `block` or `classic`.
 	 */
 	private static function enqueue( WP_Post $post, string $editor ): void {
-		$deps = array( 'wp-plugins', 'wp-editor', 'wp-element', 'wp-components', 'wp-data', 'wp-api-fetch', 'wp-i18n' );
+		$deps = array( 'wp-element', 'wp-components', 'wp-data', 'wp-api-fetch', 'wp-i18n' );
+		// The suggestions list is its own file; editor.js depends on it.
+		wp_enqueue_script( self::LIST_HANDLE, plugins_url( 'assets/editor-suggestions.js', PERFLINKING_FILE ), $deps, PERFLINKING_VERSION, true );
+		wp_set_script_translations( self::LIST_HANDLE, 'performant-internal-linking' );
+		$deps = array_merge( $deps, array( 'wp-plugins', 'wp-editor', self::LIST_HANDLE ) );
 		wp_enqueue_script( self::HANDLE, plugins_url( 'assets/editor.js', PERFLINKING_FILE ), $deps, PERFLINKING_VERSION, true );
 		wp_set_script_translations( self::HANDLE, 'performant-internal-linking' );
 		wp_enqueue_style( self::HANDLE, plugins_url( 'assets/editor.css', PERFLINKING_FILE ), array(), PERFLINKING_VERSION );

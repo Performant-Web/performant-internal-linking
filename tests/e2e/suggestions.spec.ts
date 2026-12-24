@@ -22,7 +22,7 @@ test.describe( 'Suggestions in the block editor', () => {
 
 		await admin.visitAdminPage( 'post.php', `post=${ ids.E }&action=edit` );
 		await editor.setPreferences( 'core/edit-post', { welcomeGuide: false, fullscreenMode: false } );
-		await page.waitForTimeout( 1500 );
+		await expect( page.getByRole( 'button', { name: 'Internal Linking' } ).first() ).toBeVisible();
 		expect( posts ).toEqual( [] );
 
 		await page.getByRole( 'button', { name: 'Internal Linking' } ).first().click();
@@ -42,7 +42,7 @@ test.describe( 'Suggestions in the block editor', () => {
 		// Typing makes no request.
 		await editor.canvas.getByRole( 'document', { name: /Block: Paragraph/ } ).nth( 1 ).click();
 		await page.keyboard.type( 'abc' );
-		await page.waitForTimeout( 1500 );
+		await expect( editor.canvas.getByText( 'abc' ).first() ).toBeVisible();
 		expect( suggestionPosts() ).toHaveLength( 1 );
 
 		// Undo the typing, then refresh to match the saved text.
@@ -91,7 +91,7 @@ test.describe( 'Suggestions in the block editor', () => {
 		} );
 		await admin.visitAdminPage( 'post.php', `post=${ ids.E }&action=edit` );
 		await editor.setPreferences( 'core/edit-post', { welcomeGuide: false, fullscreenMode: false } );
-		await page.waitForTimeout( 2000 );
+		await expect( page.getByRole( 'button', { name: 'Internal Linking' } ).first() ).toBeVisible();
 		expect( seen ).toEqual( [] );
 	} );
 
@@ -111,7 +111,7 @@ test.describe( 'Suggestions in the block editor', () => {
 
 			copyOnlyMode( 'classic' );
 			await admin.visitAdminPage( 'post.php', `post=${ ids.E }&action=edit` );
-			await page.waitForTimeout( 1500 );
+			await expect( page.getByRole( 'button', { name: 'Find link suggestions' } ) ).toBeVisible();
 			expect( seen ).toEqual( [] );
 			await page.getByRole( 'button', { name: 'Find link suggestions' } ).click();
 			await expect( items ).toHaveCount( 4 );
