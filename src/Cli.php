@@ -7,7 +7,7 @@
 
 namespace Performant\InternalLinking;
 
-use Performant\InternalLinking\Admin\LinksTable;
+use Performant\InternalLinking\Admin\LinksQuery;
 use Performant\InternalLinking\Jobs\IndexJob;
 use Performant\InternalLinking\Jobs\Runner;
 use Performant\InternalLinking\Jobs\ScanJob;
@@ -98,13 +98,13 @@ final class Cli {
 	 */
 	public function list( $args = array(), $assoc_args = array() ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found
 		$view = (string) ( $assoc_args['view'] ?? 'all' );
-		if ( ! in_array( $view, LinksTable::VIEWS, true ) ) {
-			$this->usage( 'view', $view, LinksTable::VIEWS );
+		if ( ! in_array( $view, LinksQuery::VIEWS, true ) ) {
+			$this->usage( 'view', $view, LinksQuery::VIEWS );
 		}
 		$format = $this->format( $assoc_args );
 		$this->ready();
 		global $wpdb;
-		$where = LinksTable::view_where( $view );
+		$where = LinksQuery::view_where( $view );
 		$type  = (string) ( $assoc_args['post_type'] ?? '' );
 		if ( '' !== $type ) {
 			$where .= $wpdb->prepare( ' AND p.post_type = %s', $type );
