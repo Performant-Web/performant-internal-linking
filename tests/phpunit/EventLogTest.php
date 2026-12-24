@@ -17,7 +17,14 @@ class EventLogTest extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
+		EventLog::reset();
 		delete_option( EventLog::OPTION );
+	}
+
+	public function tear_down() {
+		EventLog::reset();
+		delete_option( EventLog::OPTION );
+		parent::tear_down();
 	}
 
 	private function entry( int $seconds_ago, string $message = 'm' ): array {
@@ -85,13 +92,32 @@ class EventLogTest extends WP_UnitTestCase {
 		$this->assertSame( 'extra', $stored[999]['message'] );
 	}
 
-	public function test_request_that_records_nothing_adds_no_hook_and_no_query() {
-		global $wpdb;
+	public function test_first_record_adds_the_shutdown_hook() {
 		$this->assertFalse( has_action( 'shutdown', array( EventLog::class, 'save' ) ) );
+
+		EventLog::record( 'search', 'x' );
+
+		$this->assertNotFalse( has_action( 'shutdown', array( EventLog::class, 'save' ) ) );
+	}
+
+	public function test_save_with_nothing_pending_makes_no_query() {
+		global $wpdb;
+		update_option( EventLog::OPTION, array( $this->entry( 60, 'kept' ) ), false );
 		$queries = $wpdb->num_queries;
 
-		$this->assertFalse( has_action( 'shutdown', array( EventLog::class, 'save' ) ) );
+		EventLog::save();
+
 		$this->assertSame( $queries, $wpdb->num_queries );
+		$this->assertSame( array( 'kept' ), wp_list_pluck( get_option( EventLog::OPTION ), 'message' ) );
+	}
+
+	public function test_reset_discards_pending_entries_and_the_hook() {
+		EventLog::record( 'search', 'leftover' );
+
+		EventLog::reset();
+
+		$this->assertFalse( has_action( 'shutdown', array( EventLog::class, 'save' ) ) );
+		$this->assertSame( array(), EventLog::recent( 10 ) );
 	}
 
 	public function test_message_is_cut_to_200_characters() {

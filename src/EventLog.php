@@ -13,6 +13,8 @@ namespace Performant\InternalLinking;
  *
  * Entries are buffered in memory and saved once at shutdown, so a request that records nothing
  * adds no hook and makes no query. Saving drops entries older than 30 days, then keeps the newest 1,000.
+ * Two requests that save at shutdown at the same moment are best-effort: one may lose its entries
+ * (read, merge, write). That is accepted for a log.
  */
 final class EventLog {
 
@@ -56,6 +58,16 @@ final class EventLog {
 	public static function recent( int $n ): array {
 		$all = array_reverse( self::merged() );
 		return array_slice( $all, 0, max( 0, $n ) );
+	}
+
+	/**
+	 * Drop the pending entries and the shutdown hook. For tests, which share this static buffer.
+	 *
+	 * @internal
+	 */
+	public static function reset(): void {
+		remove_action( 'shutdown', array( self::class, 'save' ) );
+		self::$pending = array();
 	}
 
 	/**
