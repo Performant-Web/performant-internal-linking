@@ -10,10 +10,9 @@ namespace Performant\InternalLinking;
 use Performant\InternalLinking\Content\Changes;
 use Performant\InternalLinking\Content\Inserter;
 use Performant\InternalLinking\Index\Posts;
-use Performant\InternalLinking\Jobs\IndexJob;
-use Performant\InternalLinking\Jobs\Runner;
-use Performant\InternalLinking\Jobs\ScanJob;
-use Performant\InternalLinking\Suggest\InboundScan;
+use Performant\InternalLinking\Rest\Dismiss;
+use Performant\InternalLinking\Rest\Jobs;
+use Performant\InternalLinking\Rest\Settings;
 use Performant\InternalLinking\Rest\Suggestions;
 
 /**
@@ -23,11 +22,6 @@ use Performant\InternalLinking\Rest\Suggestions;
 final class Rest {
 
 	const NAMESPACE = 'performant-linking/v1';
-
-	/**
-	 * Most dismissed targets kept per source (SPEC §8 F3).
-	 */
-	const DISMISSED_LIMIT = 200;
 
 	/**
 	 * Hook the routes.
@@ -51,7 +45,7 @@ final class Rest {
 				$path,
 				array(
 					'methods'             => $method,
-					'callback'            => array( self::class, $callback ),
+					'callback'            => array( Jobs::class, $callback ),
 					'permission_callback' => array( self::class, 'can' ),
 				)
 			);
@@ -61,7 +55,7 @@ final class Rest {
 			'/scan',
 			array(
 				'methods'             => 'POST',
-				'callback'            => array( self::class, 'start_scan' ),
+				'callback'            => array( Jobs::class, 'start_scan' ),
 				'permission_callback' => array( self::class, 'can' ),
 				'args'                => array( 'target_id' => self::id_arg() ),
 			)
@@ -72,7 +66,7 @@ final class Rest {
 			array(
 				array(
 					'methods'             => 'POST',
-					'callback'            => array( self::class, 'dismiss' ),
+					'callback'            => array( Dismiss::class, 'dismiss' ),
 					'permission_callback' => array( self::class, 'can_edit_source' ),
 					'args'                => array(
 						'source_id' => self::id_arg(),
@@ -81,7 +75,7 @@ final class Rest {
 				),
 				array(
 					'methods'             => 'DELETE',
-					'callback'            => array( self::class, 'clear_dismissed' ),
+					'callback'            => array( Dismiss::class, 'clear_dismissed' ),
 					'permission_callback' => array( self::class, 'can_edit_source' ),
 					'args'                => array(
 						'source_id' => self::id_arg(),
@@ -151,7 +145,7 @@ final class Rest {
 			'/settings',
 			array(
 				'methods'             => 'POST',
-				'callback'            => array( self::class, 'save_settings' ),
+				'callback'            => array( Settings::class, 'save_settings' ),
 				'permission_callback' => array( self::class, 'can' ),
 			)
 		);
@@ -160,7 +154,7 @@ final class Rest {
 			'/post-settings',
 			array(
 				'methods'             => 'POST',
-				'callback'            => array( self::class, 'post_settings' ),
+				'callback'            => array( Settings::class, 'post_settings' ),
 				'permission_callback' => array( self::class, 'can_edit_post' ),
 				'args'                => array(
 					'post_id'  => array(
@@ -270,53 +264,6 @@ final class Rest {
 	}
 
 	/**
-	 * POST /dismiss: the target is never suggested for the source again, and the stored result for that pair
-	 * goes. The list keeps the newest 200; a target already in it stays where it is.
-	 *
-	 * @param \WP_REST_Request $request The request.
-	 * @return \WP_REST_Response|\WP_Error
-	 */
-	public static function dismiss( $request ) {
-		global $wpdb;
-		$source_id = max( 1, (int) $request['source_id'] );
-		$target_id = max( 1, (int) $request['target_id'] );
-		if ( ! get_post( $target_id ) ) {
-			return new \WP_Error( 'perflinking_not_found', __( 'That post is not found.', 'performant-internal-linking' ), array( 'status' => 404 ) );
-		}
-		$list = self::dismissed_ids( $source_id );
-		if ( ! in_array( $target_id, $list, true ) ) {
-			$list[] = $target_id;
-			$list   = array_slice( $list, -self::DISMISSED_LIMIT );
-			update_post_meta( $source_id, '_perflinking_dismissed', $list );
-		}
-		$table = esc_sql( Lifecycle::table( 'suggestions' ) );
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE target_id = %d AND source_id = %d", $target_id, $source_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		return new \WP_REST_Response( array( 'dismissed' => count( $list ) ), 200 );
-	}
-
-	/**
-	 * DELETE /dismiss: the source's dismissed targets are restored.
-	 *
-	 * @param \WP_REST_Request $request The request.
-	 * @return \WP_REST_Response
-	 */
-	public static function clear_dismissed( $request ): \WP_REST_Response {
-		delete_post_meta( max( 1, (int) $request['source_id'] ), '_perflinking_dismissed' );
-		return new \WP_REST_Response( array( 'dismissed' => 0 ), 200 );
-	}
-
-	/**
-	 * The dismissed target ids of a post, oldest first.
-	 *
-	 * @param int $post_id The source post.
-	 * @return list<int>
-	 */
-	public static function dismissed_ids( int $post_id ): array {
-		$stored = get_post_meta( $post_id, '_perflinking_dismissed', true );
-		return is_array( $stored ) ? array_values( array_map( 'intval', $stored ) ) : array();
-	}
-
-	/**
 	 * A required positive integer id argument.
 	 *
 	 * @return array<string,mixed>
@@ -331,195 +278,9 @@ final class Rest {
 	}
 
 	/**
-	 * POST /settings: the Settings tab and "Keep data". Only the arguments given change.
-	 *
-	 * @param \WP_REST_Request $request The request.
-	 * @return \WP_REST_Response|\WP_Error
-	 */
-	public static function save_settings( $request ) {
-		$saved = Settings::save( (array) $request->get_json_params() + (array) $request->get_body_params() );
-		return is_wp_error( $saved ) ? $saved : new \WP_REST_Response( $saved, 200 );
-	}
-
-	/**
-	 * POST /post-settings: the post's keywords and "Leave this post out". Only the arguments given change.
-	 *
-	 * @param \WP_REST_Request $request The request.
-	 * @return \WP_REST_Response|\WP_Error
-	 */
-	public static function post_settings( $request ) {
-		global $wpdb;
-		$post_id = max( 1, (int) $request['post_id'] );
-		$has_kw  = $request->has_param( 'keywords' );
-		$has_out = $request->has_param( 'left_out' );
-		if ( ! $has_kw && ! $has_out ) {
-			return new \WP_Error( 'perflinking_invalid', __( 'Nothing to save.', 'performant-internal-linking' ), array( 'status' => 400 ) );
-		}
-		$keywords = null;
-		if ( $has_kw ) {
-			$keywords = self::clean_keywords( (array) $request['keywords'] );
-			if ( is_wp_error( $keywords ) ) {
-				return $keywords;
-			}
-		}
-		if ( null !== $keywords ) {
-			if ( $keywords ) {
-				update_post_meta( $post_id, '_perflinking_keywords', $keywords );
-			} else {
-				delete_post_meta( $post_id, '_perflinking_keywords' );
-			}
-		}
-		if ( $has_out ) {
-			if ( (bool) $request['left_out'] ) {
-				update_post_meta( $post_id, '_perflinking_left_out', '1' );
-			} else {
-				delete_post_meta( $post_id, '_perflinking_left_out' );
-			}
-		}
-		$left_out = '1' === (string) get_post_meta( $post_id, '_perflinking_left_out', true );
-		$table    = Lifecycle::table( 'posts' );
-		$updated  = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET left_out = %d, queued = 1 WHERE post_id = %d", $left_out ? 1 : 0, $post_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		if ( false === $updated ) {
-			return new \WP_Error( 'perflinking_error', __( 'The index could not be updated. Save again.', 'performant-internal-linking' ), array( 'status' => 500 ) );
-		}
-		$stored = get_post_meta( $post_id, '_perflinking_keywords', true );
-		return new \WP_REST_Response(
-			array(
-				'keywords' => is_array( $stored ) ? array_values( $stored ) : array(),
-				'left_out' => $left_out,
-			),
-			200
-		);
-	}
-
-	/**
-	 * Trim, drop empty and repeated keywords, then check the rules in order.
-	 *
-	 * @param array<mixed> $given The keywords as sent.
-	 * @return list<string>|\WP_Error
-	 */
-	private static function clean_keywords( array $given ) {
-		$seen = array();
-		$list = array();
-		foreach ( $given as $keyword ) {
-			$keyword = trim( (string) $keyword );
-			$folded  = mb_strtolower( $keyword );
-			if ( '' === $keyword || isset( $seen[ $folded ] ) ) {
-				continue;
-			}
-			$seen[ $folded ] = true;
-			$list[]          = $keyword;
-		}
-		if ( count( $list ) > 10 ) {
-			return self::invalid_keyword( __( '10 keywords at most', 'performant-internal-linking' ), '' );
-		}
-		foreach ( $list as $keyword ) {
-			if ( mb_strlen( $keyword ) > 80 ) {
-				return self::invalid_keyword( __( '80 characters at most', 'performant-internal-linking' ), $keyword );
-			}
-		}
-		foreach ( $list as $keyword ) {
-			$words = count( (array) preg_split( '/\s+/u', $keyword ) );
-			if ( $words > 6 ) {
-				return self::invalid_keyword( __( 'Use 1 to 6 words', 'performant-internal-linking' ), $keyword );
-			}
-		}
-		return $list;
-	}
-
-	/**
-	 * A 400 that names the field and the keyword.
-	 *
-	 * @param string $message The rule that was broken.
-	 * @param string $keyword The keyword, or empty for the count.
-	 */
-	private static function invalid_keyword( string $message, string $keyword ): \WP_Error {
-		return new \WP_Error(
-			'perflinking_invalid',
-			$message,
-			array(
-				'status'  => 400,
-				'field'   => 'keywords',
-				'keyword' => $keyword,
-			)
-		);
-	}
-
-	/**
 	 * Permission check shared by every route.
 	 */
 	public static function can(): bool {
 		return current_user_can( Plugin::capability() );
-	}
-
-	/**
-	 * POST /index.
-	 *
-	 * @return \WP_REST_Response|\WP_Error
-	 */
-	public static function start_index() {
-		$started = IndexJob::start();
-		if ( is_wp_error( $started ) ) {
-			if ( 'perflinking_busy' === $started->get_error_code() ) {
-				return new \WP_Error( 'perflinking_busy', __( 'An index run or a search is going. Try again when it has finished.', 'performant-internal-linking' ), array( 'status' => 409 ) );
-			}
-			return $started;
-		}
-		return new \WP_REST_Response( array( 'started' => true ), 202 );
-	}
-
-	/**
-	 * POST /scan: start the search for the posts that could link to a target (SPEC §8 F5).
-	 *
-	 * @param \WP_REST_Request $request The request.
-	 * @return \WP_REST_Response|\WP_Error
-	 */
-	public static function start_scan( $request ) {
-		$started = InboundScan::start( (int) $request['target_id'] );
-		if ( is_wp_error( $started ) ) {
-			return $started;
-		}
-		return new \WP_REST_Response( array( 'started' => true ), 202 );
-	}
-
-	/**
-	 * POST /jobs/cancel.
-	 */
-	public static function cancel(): \WP_REST_Response {
-		$cancelled = false;
-		if ( Runner::is_running( IndexJob::NAME ) ) {
-			IndexJob::cancel();
-			$cancelled = true;
-		} elseif ( Runner::is_running( 'scan' ) ) {
-			Runner::cancel( 'scan' );
-			$cancelled = true;
-		}
-		return new \WP_REST_Response( array( 'cancelled' => $cancelled ), 200 );
-	}
-
-	/**
-	 * GET /status.
-	 */
-	public static function status(): \WP_REST_Response {
-		$index = Runner::status( IndexJob::NAME );
-		$scan  = Runner::status( ScanJob::NAME );
-		return new \WP_REST_Response(
-			array(
-				'built'  => '1' === (string) get_option( 'perflinking_built' ),
-				'header' => Status::header(),
-				'index'  => array(
-					'running'    => $index['running'],
-					'progress'   => $index['progress'],
-					'cancelled'  => $index['cancelled'],
-					'last_error' => $index['last_error'],
-				),
-				'scan'   => array(
-					'running'   => $scan['running'],
-					'progress'  => $scan['progress'],
-					'target_id' => (int) ( Jobs\Store::load( ScanJob::NAME )['state']['target_id'] ?? 0 ),
-				),
-			),
-			200
-		);
 	}
 }

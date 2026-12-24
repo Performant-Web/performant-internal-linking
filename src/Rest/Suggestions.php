@@ -13,7 +13,6 @@ use Performant\InternalLinking\Index\Posts;
 use Performant\InternalLinking\Jobs\IndexJob;
 use Performant\InternalLinking\Jobs\Runner;
 use Performant\InternalLinking\Lifecycle;
-use Performant\InternalLinking\Rest;
 use Performant\InternalLinking\Suggest\Ranker;
 
 /**
@@ -126,7 +125,7 @@ final class Suggestions {
 		return new \WP_REST_Response(
 			$result + array(
 				'mode'         => $insert ? 'insert' : 'copy',
-				'dismissed'    => count( Rest::dismissed_ids( $post->ID ) ),
+				'dismissed'    => count( Dismiss::dismissed_ids( $post->ID ) ),
 				'in_links'     => $row ? (int) $row['in_links'] : null,
 				'out_internal' => $row ? (int) $row['out_internal'] : null,
 				'index'        => array(
