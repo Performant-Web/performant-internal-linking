@@ -568,6 +568,19 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'html', $copy['suggestions'][0] );
 	}
 
+	public function test_suggestions_more_marks_partial(): void {
+		$ids     = $this->indexed();
+		$blocks  = $this->blocks_of( $ids['E'] );
+		$request = array(
+			'blocks' => $blocks,
+			'more'   => true,
+		);
+		$more    = $this->suggestions( 'POST', $ids['E'], $request )->get_data();
+		$this->assertTrue( $more['partial'] );
+		$whole = $this->suggestions( 'POST', $ids['E'], array( 'blocks' => $blocks ) )->get_data();
+		$this->assertFalse( $whole['partial'] );
+	}
+
 	public function test_suggestions_errors(): void {
 		$page = self::factory()->post->create( array( 'post_type' => 'nav_menu_item' ) );
 		$id   = self::factory()->post->create( array( 'post_status' => 'publish' ) );

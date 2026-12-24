@@ -14,7 +14,7 @@ use Performant\InternalLinking\Jobs\IndexJob;
 use Performant\InternalLinking\Jobs\Runner;
 use Performant\InternalLinking\Jobs\ScanJob;
 use Performant\InternalLinking\Suggest\InboundScan;
-use Performant\InternalLinking\Suggest\Ranker;
+use Performant\InternalLinking\Rest\Suggestions;
 
 /**
  * Index start, cancel and status. Every route needs the plugin capability (CORE C4); a missing or bad
@@ -28,12 +28,6 @@ final class Rest {
 	 * Most dismissed targets kept per source (SPEC §8 F3).
 	 */
 	const DISMISSED_LIMIT = 200;
-
-	/**
-	 * Largest request body for /suggestions, in bytes (SPEC §13), and most blocks used (SPEC §8 F3).
-	 */
-	const MAX_BODY   = 2097152;
-	const MAX_BLOCKS = 1000;
 
 	/**
 	 * Hook the routes.
@@ -130,13 +124,13 @@ final class Rest {
 			array(
 				array(
 					'methods'             => 'POST',
-					'callback'            => array( self::class, 'suggest_blocks' ),
+					'callback'            => array( Suggestions::class, 'suggest_blocks' ),
 					'permission_callback' => array( self::class, 'can_edit_post' ),
 					'args'                => array(
 						'post_id' => self::id_arg(),
 						'blocks'  => array(
 							'required'          => true,
-							'validate_callback' => array( self::class, 'valid_blocks' ),
+							'validate_callback' => array( Suggestions::class, 'valid_blocks' ),
 						),
 						'more'    => array(
 							'type'    => 'boolean',
@@ -146,7 +140,7 @@ final class Rest {
 				),
 				array(
 					'methods'             => 'GET',
-					'callback'            => array( self::class, 'suggest_saved' ),
+					'callback'            => array( Suggestions::class, 'suggest_saved' ),
 					'permission_callback' => array( self::class, 'can_edit_post' ),
 					'args'                => array( 'post_id' => self::id_arg() ),
 				),
@@ -317,7 +311,7 @@ final class Rest {
 	 * @param int $post_id The source post.
 	 * @return list<int>
 	 */
-	private static function dismissed_ids( int $post_id ): array {
+	public static function dismissed_ids( int $post_id ): array {
 		$stored = get_post_meta( $post_id, '_perflinking_dismissed', true );
 		return is_array( $stored ) ? array_values( array_map( 'intval', $stored ) ) : array();
 	}
@@ -448,117 +442,6 @@ final class Rest {
 				'field'   => 'keywords',
 				'keyword' => $keyword,
 			)
-		);
-	}
-
-	/**
-	 * Whether the blocks argument is a list of { id, content } strings.
-	 *
-	 * @param mixed $value The argument.
-	 */
-	public static function valid_blocks( $value ): bool {
-		if ( ! is_array( $value ) || array_values( $value ) !== $value ) {
-			return false;
-		}
-		foreach ( $value as $block ) {
-			if ( ! is_array( $block ) || ! is_string( $block['id'] ?? null ) || ! is_string( $block['content'] ?? null ) ) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	/**
-	 * POST /suggestions: suggestions for the editor's blocks. Nothing in the request is stored.
-	 *
-	 * @param \WP_REST_Request $request The request.
-	 * @return \WP_REST_Response|\WP_Error
-	 */
-	public static function suggest_blocks( $request ) {
-		$blocks = (array) $request['blocks'];
-		$texts  = array();
-		foreach ( array_slice( $blocks, 0, self::MAX_BLOCKS ) as $block ) {
-			$texts[ $block['id'] ] = $block['content'];
-		}
-		$partial = (bool) $request['more'] || count( $blocks ) > self::MAX_BLOCKS;
-		return self::suggestions( $request, $texts, $partial, true );
-	}
-
-	/**
-	 * GET /suggestions: suggestions from the saved content, copy only.
-	 *
-	 * @param \WP_REST_Request $request The request.
-	 * @return \WP_REST_Response|\WP_Error
-	 */
-	public static function suggest_saved( $request ) {
-		$post = get_post( (int) $request['post_id'] );
-		return self::suggestions( $request, array( '' => $post ? $post->post_content : '' ), false, false );
-	}
-
-	/**
-	 * The checks and the answer shared by both /suggestions routes.
-	 *
-	 * @param \WP_REST_Request     $request The request.
-	 * @param array<string,string> $texts   Block id (or '') to HTML.
-	 * @param bool                 $partial Whether the texts are only part of the post.
-	 * @param bool                 $blocks  Whether the texts are the editor's blocks.
-	 * @return \WP_REST_Response|\WP_Error
-	 */
-	private static function suggestions( $request, array $texts, bool $partial, bool $blocks ) {
-		global $wpdb;
-		if ( strlen( (string) $request->get_body() ) > self::MAX_BODY ) {
-			return new \WP_Error( 'perflinking_too_large', __( 'That is too much text to check at once.', 'performant-internal-linking' ), array( 'status' => 413 ) );
-		}
-		$post = get_post( (int) $request['post_id'] );
-		if ( ! $post || ! in_array( $post->post_type, Posts::tracked_types(), true ) ) {
-			return new \WP_Error( 'perflinking_not_found', __( 'That post is not tracked.', 'performant-internal-linking' ), array( 'status' => 404 ) );
-		}
-		$index = Runner::status( IndexJob::NAME );
-		if ( '1' !== (string) get_option( 'perflinking_built' ) ) {
-			$no_index = array(
-				'status'   => 409,
-				'building' => $index['running'],
-			);
-			return new \WP_Error( 'perflinking_no_index', __( "The link index hasn't been built yet.", 'performant-internal-linking' ), $no_index );
-		}
-		try {
-			$result = ( new Ranker() )->suggest( $post, $texts );
-		} catch ( \RuntimeException $e ) {
-			EventLog::record( 'post_failed', 'Suggestions failed', array( $post->ID ) );
-			return new \WP_Error( 'perflinking_error', $e->getMessage(), array( 'status' => 500 ) );
-		}
-		$result['partial'] = $result['partial'] || $partial;
-
-		$insert = $blocks && Inserter::can_edit( $post );
-		$table  = Lifecycle::table( 'posts' );
-		$row    = $wpdb->get_row( $wpdb->prepare( "SELECT in_links, out_internal FROM {$table} WHERE post_id = %d AND gone = 0", $post->ID ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-
-		$result['suggestions'] = array_map(
-			static function ( $item ) use ( $texts, $blocks, $insert ) {
-				$key = (string) $item['key'];
-				$out = array_diff_key( $item, array_flip( array( 'key', 'start', 'end' ) ) );
-				if ( $blocks ) {
-					$out['block_id'] = $key;
-				}
-				if ( $insert ) {
-					$out['html'] = Inserter::wrap( (string) $texts[ $key ], (int) $item['start'], (int) $item['end'], (string) $item['url'] );
-				}
-				return $out;
-			},
-			$result['suggestions']
-		);
-		return new \WP_REST_Response(
-			$result + array(
-				'mode'         => $insert ? 'insert' : 'copy',
-				'dismissed'    => count( self::dismissed_ids( $post->ID ) ),
-				'in_links'     => $row ? (int) $row['in_links'] : null,
-				'out_internal' => $row ? (int) $row['out_internal'] : null,
-				'index'        => array(
-					'running'  => $index['running'],
-					'progress' => $index['progress'],
-				),
-			),
-			200
 		);
 	}
 
