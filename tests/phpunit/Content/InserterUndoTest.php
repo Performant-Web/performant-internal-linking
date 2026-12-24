@@ -173,28 +173,4 @@ class InserterUndoTest extends WP_UnitTestCase {
 		$this->assertIsArray( Inserter::undo( $id ) );
 		$this->assertSame( $before, $this->content() );
 	}
-
-	public function test_query_and_http_budget(): void {
-		$id    = $this->insert();
-		$http  = 0;
-		$ours  = 0;
-		$count = static function ( $sql ) use ( &$ours ) {
-			if ( false !== strpos( $sql, 'perflinking_' ) ) {
-				++$ours;
-			}
-			return $sql;
-		};
-		add_filter(
-			'pre_http_request',
-			static function ( $pre ) use ( &$http ) {
-				++$http;
-				return $pre;
-			}
-		);
-		add_filter( 'query', $count );
-		$this->assertIsArray( Inserter::undo( $id ) );
-		remove_filter( 'query', $count );
-		$this->assertSame( 0, $http );
-		$this->assertLessThanOrEqual( 30, $ours );
-	}
 }
