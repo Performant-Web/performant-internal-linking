@@ -38,6 +38,10 @@
 			} ).then(
 				( result ) => {
 					stored.current = { keywords: result.keywords, leftOut: !! result.left_out };
+					// The route trims and drops repeats (SPEC §8 F2): show what was stored, not what was typed.
+					if ( field === 'keywords' ) {
+						setKeywords( result.keywords );
+					}
 					setNote( __( 'Saved. Changes apply within a few minutes.', domain ) );
 				},
 				( failure ) => {
