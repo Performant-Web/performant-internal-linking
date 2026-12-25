@@ -35,6 +35,7 @@ test.describe( 'Undo', () => {
 	test( 'restores the content byte for byte, with revisions on and off', async ( { admin, page } ) => {
 		test.setTimeout( 360_000 );
 		const before = content();
+		const seen = new Set( revisions().map( ( r ) => r.ID ) );
 
 		const line = await insert( page, admin );
 		await expect( line ).not.toContainText( 'Revisions are off' );
@@ -45,19 +46,19 @@ test.describe( 'Undo', () => {
 		expect( content() ).toBe( before );
 
 		const kept = revisions();
-		const beforeAt = kept.findIndex( ( r ) => r.post_content === before.replace( /\n$/, '' ) );
+		const beforeAt = kept.findIndex( ( r ) => ! seen.has( r.ID ) && r.post_content === before.replace( /\n$/, '' ) );
 		const afterAt = kept.findIndex( ( r ) => r.post_content === inserted.replace( /\n$/, '' ) );
 		expect( beforeAt, 'a revision from before the insert' ).toBeGreaterThanOrEqual( 0 );
 		expect( afterAt, 'a revision from after the insert, newer than the one from before' ).toBeGreaterThan( beforeAt );
 
 		postRevisions( 'off' );
-		const count = kept.length;
+		const count = revisions().length;
 		const again = await insert( page, admin );
 		await expect( again ).toContainText( 'Revisions are off for this content type: Undo here is the way back.' );
 		expect( content() ).toContain( 'compost heap</a>' );
 		await again.getByRole( 'button', { name: 'Undo' } ).click();
 		await expect( again ).toContainText( 'Link removed.' );
 		expect( content() ).toBe( before );
-		expect( revisions().length, 'no revision is made while revisions are off' ).toBeLessThanOrEqual( count );
+		expect( revisions().length, 'no revision is made while revisions are off' ).toBe( count );
 	} );
 } );
