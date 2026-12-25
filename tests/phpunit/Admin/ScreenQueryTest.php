@@ -148,22 +148,34 @@ class ScreenQueryTest extends WP_UnitTestCase {
 	public function test_search_and_type_filter(): void {
 		$this->index_fixture();
 		$this->assertSame( array( 'A' ), $this->listed( array( 's' => 'rose' ) ) );
-		$this->assertSame( array( 'D' ), $this->listed( array( 'post_type' => 'page' ) ) );
+		$this->assertSame( array( 'D' ), $this->listed( array( 'content_type' => 'page' ) ) );
+	}
+
+	public function test_a_post_type_request_argument_is_not_read_by_the_screen(): void {
+		$this->index_fixture();
+		$this->assertSame( $this->listed( array() ), $this->listed( array( 'post_type' => 'page' ) ) );
 	}
 
 	public function test_a_search_keeps_the_sort_and_the_type_filter(): void {
 		$this->index_fixture();
 		$html = $this->render(
 			array(
-				's'         => 'rose',
-				'orderby'   => 'words',
-				'order'     => 'desc',
-				'post_type' => 'page',
+				's'            => 'rose',
+				'orderby'      => 'words',
+				'order'        => 'desc',
+				'content_type' => 'page',
 			)
 		);
 		$this->assertStringContainsString( '<input type="hidden" name="orderby" value="words">', $html );
 		$this->assertStringContainsString( '<input type="hidden" name="order" value="desc">', $html );
-		$this->assertStringContainsString( '<input type="hidden" name="post_type" value="page">', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="content_type" value="page">', $html );
+	}
+
+	public function test_the_type_filter_is_named_content_type_not_post_type(): void {
+		$this->index_fixture();
+		$html = $this->render( array( 'content_type' => 'page' ) );
+		$this->assertStringContainsString( '<select name="content_type"', $html );
+		$this->assertStringNotContainsString( 'name="post_type"', $html );
 	}
 
 	public function test_empty_state_and_the_note(): void {

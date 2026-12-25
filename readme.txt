@@ -117,6 +117,7 @@ Actions:
 == Changelog ==
 
 = 0.1.0 =
+* Fix: filtering the Links tab by content type no longer shows an error.
 * Admin: a search on the Links tab keeps the sort and the type filter.
 * Admin: the History tab lists the links the plugin added, newest first, each with Undo.
 * Admin: a page for one post with the posts that could link to it: search, Insert link, Undo and Dismiss on each line.

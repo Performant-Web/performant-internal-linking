@@ -24,5 +24,12 @@ test.describe( 'Links report', () => {
 		await row.locator( 'td.in_links a' ).click();
 		await expect( titles ).toHaveText( [ 'How to Choose the Best Secateurs for Your Garden' ] );
 		await expect( page.getByText( 'Not counted: links in menus' ) ).toBeVisible();
+
+		await admin.visitAdminPage( 'tools.php', 'page=performant-internal-linking' );
+		await page.locator( '#perflinking-type' ).selectOption( { label: 'Page' } );
+		await page.getByRole( 'button', { name: 'Filter' } ).click();
+		await expect( page.locator( '.wp-list-table' ) ).toBeVisible();
+		await expect( page.getByText( 'Cannot load performant-internal-linking' ) ).toHaveCount( 0 );
+		await expect( titles ).toHaveText( [ 'Shipping Policy' ] );
 	} );
 } );

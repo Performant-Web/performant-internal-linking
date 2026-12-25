@@ -54,6 +54,9 @@ final class LinksQuery {
 	/**
 	 * Clean a raw request into the arguments the query takes.
 	 *
+	 * The type filter comes in as `content_type`, not `post_type`: WordPress's admin reads
+	 * `post_type` on an admin page and fails the screen when it names a type with no menu.
+	 *
 	 * @param array<string,mixed> $request Raw, unslashed query arguments.
 	 * @return array{view:string, post_type:string, s:string, orderby:string, order:string, paged:int, links_to:int, links_from:int}
 	 */
@@ -64,7 +67,7 @@ final class LinksQuery {
 		$desc    = 'desc' === strtolower( (string) ( $request['order'] ?? '' ) );
 		return array(
 			'view'       => in_array( $view, self::VIEWS, true ) ? $view : 'all',
-			'post_type'  => sanitize_key( (string) ( $request['post_type'] ?? '' ) ),
+			'post_type'  => sanitize_key( (string) ( $request['content_type'] ?? '' ) ),
 			's'          => trim( sanitize_text_field( (string) ( $request['s'] ?? '' ) ) ),
 			'orderby'    => $sorted ? $orderby : '',
 			'order'      => $sorted && $desc ? 'desc' : 'asc',

@@ -177,7 +177,7 @@ final class LinksTable extends WP_List_Table {
 			return;
 		}
 		echo '<div class="alignleft actions"><label class="screen-reader-text" for="perflinking-type">' . esc_html__( 'Filter by type', 'performant-internal-linking' ) . '</label>';
-		echo '<select name="post_type" id="perflinking-type"><option value="">' . esc_html__( 'All types', 'performant-internal-linking' ) . '</option>';
+		echo '<select name="content_type" id="perflinking-type"><option value="">' . esc_html__( 'All types', 'performant-internal-linking' ) . '</option>';
 		foreach ( $this->query->types() as $type ) {
 			printf( '<option value="%s"%s>%s</option>', esc_attr( $type ), selected( $this->args['post_type'], $type, false ), esc_html( $this->type_label( $type ) ) );
 		}
@@ -195,10 +195,13 @@ final class LinksTable extends WP_List_Table {
 			}
 		}
 		// A search keeps the sort and the type filter.
-		foreach ( array( 'orderby', 'order', 'post_type' ) as $key ) {
+		foreach ( array( 'orderby', 'order' ) as $key ) {
 			if ( '' !== $this->args[ $key ] && ( 'order' !== $key || '' !== $this->args['orderby'] ) ) {
 				echo '<input type="hidden" name="' . esc_attr( $key ) . '" value="' . esc_attr( $this->args[ $key ] ) . '">';
 			}
+		}
+		if ( '' !== $this->args['post_type'] ) {
+			echo '<input type="hidden" name="content_type" value="' . esc_attr( $this->args['post_type'] ) . '">';
 		}
 		$this->views();
 		$this->search_box( __( 'Search titles', 'performant-internal-linking' ), 'perflinking' );
