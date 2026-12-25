@@ -127,3 +127,15 @@ export function copyOnlyMode( mode: 'classic' | 'cannot-edit' | 'off' ): void {
 			: `mkdir -p wp-content/mu-plugins && cp wp-content/plugins/performant-internal-linking/tests/e2e/fixtures/copy-only.php wp-content/mu-plugins/perflinking-copy-only.php && wp option update perflinking_test_copy_only ${ mode }`
 	);
 }
+
+/**
+ * Test-only revisions switch (tests/e2e/fixtures/no-revisions.php): `off` copies it into the tests site's
+ * mu-plugins, so posts keep no revisions; `on` removes it.
+ */
+export function postRevisions( state: 'on' | 'off' ): void {
+	testsCli(
+		state === 'off'
+			? 'mkdir -p wp-content/mu-plugins && cp wp-content/plugins/performant-internal-linking/tests/e2e/fixtures/no-revisions.php wp-content/mu-plugins/perflinking-no-revisions.php'
+			: 'rm -f wp-content/mu-plugins/perflinking-no-revisions.php'
+	);
+}
