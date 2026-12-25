@@ -85,8 +85,8 @@ From 83 one- and two-star reviews of the category's top plugins, keyword-tagged,
 | *Internal Link Juicer:* link output templates | not doing: a plain `<a href>`, styled by the theme | F5 |
 | *Internal Link Juicer:* filterable, sortable statistics dashboard | v0.1: the Links report | F4 |
 | *Internal Link Juicer:* its own index for performance; works with shortcode output | v0.1: the index. Text produced by shortcodes is not read (later) | F1 |
-| *The "later" rows above, taken up in v0.2.* More built-in word lists | **v0.2**: German, Spanish and Dutch, beside English; matching on exact terms stays for every other language | F7 |
-| *The "later" rows above, taken up in v0.2.* Languages written without spaces | **v0.2**: Chinese and Japanese text (Han, Hiragana and Katakana), one character to a term, with a longer minimum for titles and headings. Other languages without spaces: not yet, see §15.6 | F8 |
+| More built-in word lists | later: each list needs a reader of its language to check it before it is specified (§7) | — |
+| Languages written without spaces | later: each needs a reader of the language to check its matching numbers before it is specified (§7) | — |
 | *The "later" rows above, left for Mike to decide.* Add several links at once; automatic linking from keywords; editing and deleting links from the report; text made by shortcodes | **not in v0.2**: each needs a change to §6 or runs other plugins' code. They stay "later" until it is decided; the PR that wrote v0.2 lists them with a recommendation | §7 |
 
 ## 5. Search keywords
@@ -140,14 +140,9 @@ The plugin does the whole internal-linking job for one site, and all of it is fr
 - **Built-in filler-word lists for languages other than English, and languages written without spaces.** A filter supplies a list in v0.1 (§9).
 - **A network-wide report on multisite.** Each site has its own.
 
-**Scope of v0.2** (written 2026-12-25 from the "later" lists above; v0.1 does not change, and v0.2 work does not wait for v0.1's release):
+Still **later**, because each needs a decision about §6 or about running other code: adding several links at once and automatic linking from keyword rules (both against Must never 2 as written); editing and deleting existing links from the report (Must never 2 and 7); reading text made by shortcodes (it runs other plugins' code in a background job, against Must never 4). Languages without spaces, built-in lists for further languages, and plural endings outside English: later, from support requests. Pro candidates stay where they are.
 
-| Capability | In v0.2 |
-| --- | --- |
-| **v0.2** F7: built-in word lists for German, Spanish and Dutch, so filler words are dropped on those sites | yes |
-| **v0.2** F8: Chinese and Japanese text matched one character to a term | yes |
-
-Still **later**, because each needs a decision about §6 or about running other code: adding several links at once and automatic linking from keyword rules (both against Must never 2 as written); editing and deleting existing links from the report (Must never 2 and 7); reading text made by shortcodes (it runs other plugins' code in a background job, against Must never 4). Languages without spaces other than Chinese and Japanese, built-in lists for further languages, and plural endings outside English: later, from support requests. Pro candidates stay where they are.
+Built-in word lists and matching numbers for any language other than English each need a reader of that language to check them before they are specified.
 
 ## 8. User flows and acceptance criteria
 
@@ -405,68 +400,6 @@ WP-CLI (a person at the shell has our capability):
 - [ ] Given `wp performant-linking list --view=orphans --format=csv` on the indexed fixture, then the output is valid CSV with the ten columns and exactly the rows B, C, E and G, and the exit code is 0.
 - [ ] Given the indexed fixture and `wp performant-linking suggest 999999`, then the exit code is 2; given `wp performant-linking list` before any index exists, the exit code is 1 with the message above.
 
-**v0.2 build order.** Each v0.2 feature stands alone and none waits for a v0.1 milestone beyond F1 (the index) and F3 (suggestions) existing. F7 first (the word lists and the status line), then F8 (it changes `Text\Normalizer` again, so it goes second). v0.2 is done when every box of F7 and F8 is ticked and v0.1's boxes still are.
-
-**F7 (v0.2) More word lists.** Code: `Text\StopWords` (new; reads the list for a locale and applies the filter), `Text\Normalizer` (asks it), `Status` (the status line), `Lifecycle` (the migration).
-
-*What changes.* F1 drops filler words on English sites only. From v0.2 it also does on sites whose locale's language (the part before `_` or `-`) is `de`, `es` or `nl`, using the list in `src/data/stopwords-de.php`, `stopwords-es.php` or `stopwords-nl.php`. Nothing else of F1's term steps changes on those sites: no plural ending is removed (that rule stays English-only), accents are removed and the 40-character cut applies as before. Every list is stored as written, with accents; when a list is loaded each word goes through the same first steps as any text (lower-case, accents removed, apostrophes removed), so a word matches however WordPress writes its accents for that locale. The lists are exactly:
-- German (`de`): aber, als, am, an, auch, auf, aus, bei, bin, bis, bist, da, das, dass, dein, dem, den, der, des, die, dies, dieser, doch, du, durch, ein, eine, einem, einen, einer, eines, er, es, euch, für, gegen, hat, hatte, ich, ihr, im, in, ist, ja, kann, mein, mit, nach, nicht, noch, nur, oder, ohne, sein, sich, sie, sind, so, über, um, und, uns, unser, von, vor, war, was, wenn, wie, wir, wird, zu, zum, zur.
-- Spanish (`es`): a, al, algo, ante, como, con, de, del, desde, el, ella, en, entre, era, es, esta, este, esto, la, las, le, les, lo, los, más, me, mi, muy, no, nos, o, para, pero, por, que, se, si, sin, sobre, su, sus, te, tu, un, una, uno, y, ya.
-- Dutch (`nl`): aan, als, bij, dan, dat, de, die, dit, een, en, er, had, heb, heeft, het, hij, hun, ik, in, is, je, kan, maar, me, met, mij, naar, niet, nog, nu, of, om, ons, op, over, te, tot, uit, van, voor, was, wat, we, wel, wij, ze, zij, zijn, zo.
-
-The filter `perflinking_stop_words( array $words, string $locale )` still decides last, for every locale: it now receives the built-in list for that locale (an empty list where there is none) and returns the list to use. A filter that returns something other than a list is ignored. A list file that cannot be read gives an empty list and one event-log entry (the language code only); the index run goes on.
-
-*Why an index has to be rebuilt.* The phrases of a site on one of these locales were made without the list. At the end of each index run, `perflinking_state` records `terms_rule`: the list in use (`en`, `de`, `es`, `nl` or `none`), plus `+cjk` when the locale's language is `zh` or `ja` (F8). On upgrade, `Lifecycle` writes the v0.1 value for the site's locale (`en` or `none`) when an index exists and `terms_rule` is absent; it changes no other data. The status header (F6) gets one more amber line, below "Content types changed" and above the green one: while the index is built and the current rule differs from the stored one, "Word handling for this site's language has changed. Rebuild the index to apply." It is cleared when an index run finishes. A site whose rule did not change (English, or a locale with no list) sees nothing. Until the owner presses Rebuild index, posts are re-read as they are saved, with the new rule, and the rest keep their old phrases; nothing is changed in any post.
-
-*Where it shows.* Copy diagnostics and Site Health info (F6) name the list in use (`en`, `de`, `es`, `nl` or `none`) in place of the yes or no for the English list.
-
-| State | Shown |
-| --- | --- |
-| A locale with no built-in list (for example `fr_FR`) | nothing: no word is dropped, as in v0.1; the filter may supply a list |
-| The index has not been built | nothing: the list applies when the first run reads the posts |
-| The rule changed and the index is built | the amber line above, with the Rebuild index button already on the screen |
-| The list file is missing or unreadable | no word is dropped; the status header's red-or-amber lines do not change; the event log has the entry |
-| A user without our capability | no new control exists for them; the amber line is on our screen only, which F6 already refuses them |
-
-- [ ] Given the locale `de_DE`, the language fixture (§12) and Build index, then the phrases table holds for the post "Die Pflege der Rosen im Garten" one `title` phrase `pflege rosen garten`, stored once, and on a new draft with the paragraph "Wir zeigen die Pflege der Rosen im Garten." exactly one suggestion is listed: that post, Title, 80, anchor "Pflege der Rosen im Garten".
-- [ ] Given `es_ES` and the post "Guía de poda de las rosas", then its `title` phrase is `guia poda rosas`, and the draft "Aprende la guía de poda de las rosas." is offered it with the anchor "guía de poda de las rosas", score 80.
-- [ ] Given `nl_NL` and the post "De zorg voor rozen in de tuin", then its `title` phrase is `zorg rozen tuin`, and the draft "Lees over de zorg voor rozen in de tuin." is offered it with the anchor "zorg voor rozen in de tuin", score 80.
-- [ ] Given `fr_FR`, then no word is dropped and no plural ending is removed: the German fixture title has 6 terms, as in v0.1; given the filter returns `['die', 'der', 'im']` on `fr_FR`, then those three are dropped.
-- [ ] Given `de_DE` and the plural "Rosen", then the term is `rosen`, unchanged.
-- [ ] Given a built v0.1 index on a `de_DE` site, when the plugin is upgraded, then the amber line is shown and no row, phrase, link or post is changed; after Rebuild index finishes the line is gone and `terms_rule` is `de`. Given the same on `en_US`, no line is shown.
-- [ ] Given Copy diagnostics on `de_DE`, then it says `de`, and holds no word of any list.
-- [ ] Given a front-end page load or an editor open with the plugin active, then the lists are not loaded and no query is added (§10).
-
-**F8 (v0.2) Chinese and Japanese text.** Code: `Text\Normalizer` (terms and segments), `Index\Phrases` (the minimum lengths), `Editor\Panel` and `assets/editor.js` (the keyword rule's message).
-
-*Terms.* After F1's steps, a word is cut into one term per character where its characters are Han, Hiragana or Katakana (the Unicode scripts `Han`, `Hiragana`, `Katakana`; the prolonged sound mark `ー` goes with the Katakana before it). A word that mixes these with other letters (`SEO対策`) is cut at the change of script. Every other script is untouched. This applies on every locale and keeps F1's order (lower-case, accents, apostrophes, split) and the 40-character cut, which now counts terms of the original word, so a run of more than 40 such characters is cut at 40. The word count stored for a post (`words`) counts each such character as one word.
-
-*Segments.* F1's list of segment breaks gets the full-width marks `。 、 ， ； ： ！ ？ （ ） 「 」 『 』` on every locale. They occur in text of these scripts only in practice, so no other language's results change.
-
-*Phrases.* F1's table is unchanged except for phrases whose every term is one character of these scripts:
-- `keyword` and `seo`: 2 to 10 terms in place of 1 to 6. A keyword of one character is not stored (the one-term rule of F1 already says so); the field (F2) counts such a keyword in characters, accepts up to 10 and refuses with "Use 2 to 10 characters" (route: 400, the same text). Latin keywords keep "Use 1 to 6 words".
-- `title` and `heading`: 3 to 10 terms in place of 2 to 10 (`heading`: 3 to 6), since two characters would match inside too many words. A title of 2 characters gives no phrase.
-- The rule for a long title (4 or more terms) is unchanged: a stretch of at least max(3, ⌈n ÷ 2⌉) of its characters.
-
-*Matching.* Unchanged: terms in order, one after another, inside one segment, F3's drop rules, the ranking and the anchor (the matched characters; the 120-character limit counts characters). There is no word boundary in these scripts, so a match may lie inside a longer word; the list shows the anchor in its sentence for the author to judge, and Insert still wraps exactly those characters.
-
-*Rebuilding.* `terms_rule` (F7) carries `+cjk` on `zh` and `ja` sites, so those sites are asked to rebuild after the upgrade. On other locales, posts with these scripts are re-read as they are saved, and Rebuild index applies the rule to all.
-
-| State | Shown |
-| --- | --- |
-| A keyword of 11 characters or a single character, in these scripts | the field's message, "Use 2 to 10 characters"; not added |
-| A title of 2 characters | no `title` phrase; the F5 "nothing to match" line when it has no keyword either |
-| A post with more than 5,000 terms (one per character now) | F3's "Only the first part of this post was read." |
-| A page with no text of these scripts | nothing differs from v0.1 |
-
-- [ ] Given the language fixture and the post titled "玫瑰修剪指南", then it has one `title` phrase of 6 terms, stored once per neighbouring pair (5 times), and on a draft with the paragraph "我们提供玫瑰修剪指南。" it is suggested once: Title, 80, anchor "玫瑰修剪指南".
-- [ ] Given a draft with "玫瑰。修剪指南" (a full-width full stop inside the phrase), then the post is not suggested.
-- [ ] Given the post "指南" (2 characters), then it has no `title` phrase; given the keyword "玫瑰" on a post, then a `keyword` phrase of 2 terms exists and a draft containing "玫瑰" is offered it, score 100.
-- [ ] Given a keyword of one character or of 11, then "Use 2 to 10 characters" is shown and nothing is stored; the route answers 400.
-- [ ] Given `SEO対策` in a title, then its terms are `seo`, `対`, `策`.
-- [ ] Given a Latin-only site and the v0.1 fixture, then every v0.1 criterion gives the same result.
-- [ ] Given Insert on the suggestion above, then the content differs from before only by the two tags around "玫瑰修剪指南", and the block editor reports no invalid block.
-
 ## 9. Design
 
 - **Components** (20, one job each; CORE excluded): `Index\Posts` (the posts rows, the cap, and the hooks that mark them), `Index\Indexer` (reads one post and writes its results), `Index\Phrases` (a post's phrases and their keys), `Index\Links` (a post's links: classify, resolve, count), `Index\Menus` (which posts are in a menu), `Text\Extractor` (content to eligible text, links and headings, with byte positions; its helper `Text\TagProcessor`, a subclass of WordPress's tag processor, is part of this component, not a separate one), `Text\Normalizer` (text to segments and terms), `Suggest\Matcher` (phrases against terms), `Suggest\Ranker` (the drop rules, the order, the limits), `Suggest\InboundScan` (the search for one target and its stored results), `Content\Inserter` (wraps a match in a link; inserts and undoes one link in stored content), `Content\Changes` (the changes table), `Editor\Panel` (loads the script on the editors of tracked content types and adds the classic meta box's frame), `assets/editor.js` (the panel in both editors: keywords, "leave out", insert in the block editor) and `assets/editor-suggestions.js` (the suggestions list, copy and dismiss; loaded before editor.js), `Jobs` (the job definitions on CORE C5: `IndexJob`, `ScanJob`, and the drain), `Admin\Screen` (the three tabs, with `Admin\LinksTable`, a `WP_List_Table` subclass that is part of this component, for the Links tab, and `Admin\LinksQuery`, its query (counts, filter, search, sort, one page), a helper of the same component that WP-CLI `list` shares; the target's page, `Admin\TargetPage`, a helper of the same component, and their script `assets/admin.js`, loaded on our screen only: it sends the buttons' REST requests with the nonce, polls `GET /status` for progress, and copies a link), `Rest` (the routes; handlers in `src/Rest/`: `Suggestions.php`, `Dismiss.php`, `Settings.php`, `Jobs.php`), `Status` (the status header, Site Health info, the diagnostics block's content; diagnostics in `src/Status/Diagnostics.php`), `Cli` (`cleanup` in `src/Cli/Cleanup.php`), `Lifecycle` (activation, migrations, per-site tables, uninstall; uninstall in `src/Lifecycle/Uninstall.php`).
@@ -571,18 +504,6 @@ One index run or search at a time (`perflinking_busy`); the drain waits while ei
 | `src/Lifecycle.php` | §14 | administrator, network administrator |
 | `src/Lifecycle/Uninstall.php` | §14 | administrator, network administrator |
 
-### v0.2 design additions
-
-- **One new component** (the 21st): `Text\StopWords` (the filler-word list for a locale: reads `src/data/stopwords-<language>.php`, normalises it, applies `perflinking_stop_words`, once per request and only when `Text\Normalizer` first needs it). F8 changes `Text\Normalizer` and `Index\Phrases`, which already exist. §9's count of 20 above is the v0.1 count.
-- **No new table, option, post meta, route, setting or hook.** `perflinking_state` gets one key, `terms_rule` (F7); it is removed with the option on uninstall, as the rest of `perflinking_state` already is. The `perflinking_stop_words` filter keeps its signature (F7 says what it now receives).
-- **Component → flows map, v0.2 rows.**
-
-| Component (path) | Flows (§8) | Roles |
-| --- | --- | --- |
-| `src/Text/StopWords.php`, `src/data/stopwords-de.php`, `stopwords-es.php`, `stopwords-nl.php` | F7 | none (a library of `Text\Normalizer`, used by administrators, editors and authors through F1, F3 and F5) |
-| `src/Text/Normalizer.php`, `src/Index/Phrases.php` | F7, F8 | as in the v0.1 map |
-| `src/Status.php`, `src/Lifecycle.php` | F7 (the status line, the upgrade) | administrator |
-
 ## 10. Performance budget
 
 | Context | Budget | How measured |
@@ -600,15 +521,6 @@ One index run or search at a time (`perflinking_busy`); the drain waits while ei
 | Our screen, 5,000 rows | 20 queries of ours or fewer on the Links tab's default view, the diagnostics block at its foot included; one script, `admin.js`, 8 KB gzipped or less, on our screen only; under 300 ms server time (nightly) | product fixture `tests/fixtures/linking-large` (§12) |
 | Our screen, 20,000 rows (the cap) | 20 queries of ours or fewer, the same view; under 600 ms (nightly) | the same fixture at 20,000 rows |
 | Autoloaded options | the two autoloaded values together under 50 bytes | autoload test (STANDARDS §4.3) |
-
-**v0.2 additions** (the rows above all still hold):
-
-| Context | Budget | How measured |
-| --- | --- | --- |
-| Front-end page, and an editor open (F7, F8) | the word lists and the F8 rules are not loaded: +0 queries and +0 files read | the same tests as the v0.1 rows |
-| A word list (F7) | one PHP array file of 3 KB or less, read at most once per request and only by index reads, suggestions and searches; +0 queries | PHPUnit `Text/StopWordsTest` (query count and a file-size assertion) |
-| Terms for text in Chinese or Japanese (F8) | the same caps as v0.1: 5,000 terms for a request, 1,000 blocks; reading 50 posts of such text fits the 20-second batch | job runner test on the language fixture, 50 posts of 3,000 characters |
-| A suggestions request on such a post (F8) | at most 20 queries of ours, as v0.1 | PHPUnit on the 5,000-term post, built from characters |
 
 **What counts as a query of ours:** every database query whose call stack passes through this plugin's code (CORE included), as the perf mu-plugin's per-caller count reports it. That includes an option or post-meta read or write that reaches the database; a value WordPress already holds in memory (an autoloaded option, the meta of a post already loaded) costs none. Two things are left out: the job runner's own bookkeeping for a job (CORE C5's lock, schedule and progress), and, for an insert or an undo, the queries WordPress makes inside `wp_update_post()` and its revision functions.
 
@@ -660,16 +572,6 @@ One index run or search at a time (`perflinking_busy`); the drain waits while ei
 | §11 | PHPUnit multisite group `MultisiteTest`; Playwright on the multisite stack | two sites keep separate tables and settings; a new site gets its tables; an older site gets them on first use; a deleted site leaves nothing |
 | §14 | upgrade and uninstall suites (CORE C12, C14) | the leftover scan is empty after uninstall: no table, option or `_perflinking_` post meta; inserted links are still in the posts |
 
-**v0.2 tests.** *The language fixture* (`tests/fixtures/linking-lang`, made by the same WP-CLI script; the test sets the site locale before it builds the index, and the outbound-request logger must stay empty): published posts "Die Pflege der Rosen im Garten", "Guía de poda de las rosas", "De zorg voor rozen in de tuin" and "玫瑰修剪指南", each with one paragraph of its own words; a post "指南"; and the drafts of F7 and F8 as the criteria give them. The v0.1 linking fixture is not changed.
-
-| Flow | Test (type, file) | Passes when |
-| --- | --- | --- |
-| F7, Must never 1, 4, 5 | PHPUnit `Text/StopWordsTest`, `Text/NormalizerTest`; `StatusTest` (the amber line); `LifecycleTest` (the upgrade); Playwright `languages.spec` | every F7 criterion; each list's words are the ones in §8, after normalising; the filter wins; an unreadable file gives an empty list and one log entry; the upgrade changes nothing but `terms_rule`; nothing is loaded on the front end |
-| F8, Must never 6, 7 | PHPUnit `Text/NormalizerTest`, `Index/PhrasesTest`, `Suggest/MatcherTest`, `Content/InserterTest`; Playwright `cjk.spec` | every F8 criterion; script cuts at the change of script; segment marks break a match; minimum lengths; the insert changes only the two tags |
-| Regression | the whole v0.1 suite | unchanged results on the v0.1 fixture, which is `en_US` and Latin |
-
-*v0.2 edge cases:* a title mixing scripts ("Rosen 玫瑰修剪指南"; both the Latin and the character terms); a Spanish title whose every word is in the list (no phrase, as F1's rule for a title with fewer than 2 terms); a German word with an umlaut written as `u` plus a combining mark (matches `für`); a locale of `de_DE_formal`, `de-AT` or `es_MX` (the language part decides); a Korean text (unchanged: Hangul is written with spaces); a Thai text (unchanged, §15.6); an anchor of Chinese text inside `<em>` (two text nodes, no match, as F3).
-
 Edge cases to test, each with its expected result: a title that is one word (no `title` phrase); a title of 12 terms (the first 10 are used; a stretch of 5 is needed); a keyword equal to another post's title (both targets are suggested, the keyword first); two targets matching overlapping words (both listed; after one is inserted the other is gone on refresh); an anchor that would hold `&amp;` (no match: the entity ends the run); text inside `[gallery ids="1"]` (not matched); a paragraph inside a `core/quote` block (eligible, the innermost block is the paragraph); a `core/html` block (not eligible); classic content without `<p>` tags (eligible); a relative link `/shipping-policy/` (internal, resolved to D); on a site whose home URL is `https://<host>/site1`, a link to `https://<host>/site2/about/` (external); a link to `https://WWW.<host>/shipping-policy/#returns` (internal, resolved to D); a link to an upload (internal, unresolved, counted in `out_internal`); a post linking to itself (unresolved; not counted in `in_links`); a site with locale `de_DE` (no word dropped, no plural rule; exact terms match); a post with 6,000 terms (matched on the first 5,000, with the "only part" state); a target whose slug changed after the source was read (the old link is unresolved at the source's next read); revisions switched off with `WP_POST_REVISIONS` false (insert and Undo work; the line says revisions are off); the job runner on Action Scheduler and on plain WP-Cron (the same results).
 
 ## 13. Privacy, security and outside connections
@@ -685,13 +587,10 @@ Edge cases to test, each with its expected result: a title that is one word (no 
   - Everything shown in the editor panel and on our screen (titles, anchors, the text around them) is escaped as text.
   - A request body over 2 MB, more than 1,000 blocks or more than 5,000 terms is cut or refused as F3 and §9 say, so one request cannot be made arbitrarily large.
 
-- **v0.2:** no change to anything above. The word lists are fixed files in the plugin; F8 adds no stored data; no request is made; no personal data is stored.
-
 ## 14. Install, upgrade, deactivate, uninstall
 
 - **Activate:** creates and verifies the five tables and sets `perflinking_db_version` (failure shows on our screen, never a fatal). Builds no index, schedules nothing, makes no request and shows no notice.
 - **Upgrade:** versioned, idempotent migrations keyed on `perflinking_db_version` (CORE C12); v0.1 is the first version.
-- **Upgrade to v0.2:** the migration writes `terms_rule` into `perflinking_state` when an index exists, using the v0.1 rule for the site's locale (F7); it deletes and moves nothing, and the owner chooses when to Rebuild index. A site with no index writes nothing.
 - **Deactivate:** stops the jobs and removes the drain's schedule. Keeps the tables, the settings and the post meta. Links the plugin inserted stay in the posts and keep working. On reactivation the drain is scheduled again if `perflinking_built` is set; posts changed in between are found by the next Rebuild index, and the status header's date shows how old the index is.
 - **Uninstall:** drops the five tables, deletes every option, the three post meta keys, the event log and the scheduled jobs. With "Keep data" ticked, the tables, the post meta and the event log stay. In both cases the links the plugin inserted stay in the posts: they are the site's content, and Undo is the way to remove one before uninstalling.
 - **Multisite:** as §11. Uninstall walks the network's sites 100 at a time in the request WordPress gives it. For a network too large to finish that way, the readme says to run `wp performant-linking cleanup --network` first: it does for each site what uninstall does (honouring that site's "Keep data"), then sets the network option `perflinking_cleaned`. While that option is set, no table is created on any site and uninstall skips the walk; uninstall deletes the option, and activating the plugin again clears it.
@@ -703,9 +602,6 @@ Edge cases to test, each with its expected result: a title that is one word (no 
 3. **How a post made with a page builder is recognised.** `perflinking_can_edit` needs a built-in answer for Elementor (a post meta that marks a post as built with it). *The developer reads it from Elementor's source in the dev environment in milestone 3. Until then only the filter decides; the F3 and F5 criteria for such a post use the filter, so they do not wait for this.* **Not confirmed, 2026-12-23: Elementor could not be installed in the dev environment (`bin/dev wp plugin install elementor` failed: wordpress.org was not reachable), so its source could not be read. Nothing is added to `Inserter::can_edit()`; only the `perflinking_can_edit` filter decides.**
 4. **What `url_to_postid()` costs per link in a background job, and whether it resolves every viewable post type's permalinks there.** *The developer measures it on the large fixture in milestone 1. If 50 posts do not fit in 20 seconds, the time limit already ends the batch early; `Index\Links` keeps a per-batch memory of URLs it has resolved.*
 5. **How the block editor hands over and takes back a paragraph's or list item's content.** F3 needs two things from the editor's data API: the block's `content` as a string of HTML, and setting it from a string of HTML. Since WordPress 6.5 the attribute may be a rich-text object rather than a string; that it converts to a string and accepts one back was not read in the block editor handbook on 2026-12-19. *The developer confirms both on WordPress 6.8 at the start of the F3 work in milestone 2. The spec depends on nothing else from the editor: the server makes the new content, and the script only compares and replaces.* **Settled 2026-12-23: read with `toHTMLString()` when the value has it, else `String( content )` (both give the HTML string); `updateBlockAttributes( clientId, { content: <html string> } )` takes a string back. See the PR for the run on the dev stack.**
-
-6. **v0.2: languages written without spaces other than Chinese and Japanese, and how well one character to a term works.** Thai, Khmer, Lao and Burmese have no spaces and no one-character-per-term rule is known to serve them; Thai also writes vowels as combining marks, which F1's "not a letter or a digit" split would cut. No source was read for any of this and no one on the team has checked F8's minimums (2 to 10 characters for keywords, 3 to 10 for titles and headings) against real Chinese or Japanese text. *Before F8's issue is taken, someone who reads Chinese or Japanese checks the F8 fixture's sentences and says whether the minimums give useful suggestions; the developer then adjusts F8's numbers and nothing else. These other scripts stay later.*
-7. **v0.2: Spanish, German and Dutch lists.** The three lists in F7 are short lists of very common function words written for this spec, not copied from a source. *A reader of each language checks them before the F7 issue is taken; a word they remove or add changes F7 and the fixture's expected terms only.*
 
 ## 16. Sources
 

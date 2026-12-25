@@ -1,11 +1,9 @@
 # Roadmap
 
-**Now: v0.1, then v0.2.** Both are open for work at once: v0.2 issues do not wait for a release (Mike, 2026-12-25).
+**Now: v0.1 only.** v0.2 is empty: its two features, F7 (more word lists) and F8 (Chinese and Japanese text), went back to **later** on Mike's decision (2026-12-25).
 
 **v0.1** (the free scope in SPEC §7, and every **v0.1** row of the parity table in SPEC §4). The planner fills this repo's queue with `ready` issues from SPEC.md; the developer takes the highest-priority, then oldest, pickable one (factory DECISIONS rows 90, 94 and 108).
 
 **Build order:** Milestone 1: the check of open question 1 (its first task), `Lifecycle`, the tables, `Text\Normalizer`, `Text\Extractor`, the index (F1) with the `title`, `heading` and `keyword` phrase sources (the fixture sets the keyword meta directly), the drain, the linking fixture (§12), the screen's shell with the status header and the Links tab (F4). Milestone 2: `Suggest\Matcher`, `Suggest\Ranker`, the editor panel with keywords and "Leave this post out" (F2), suggestions in both editors (F3), the `seo` phrase source. Milestone 3: finding posts that could link to a page, Insert, Undo and the History tab (F5). Milestone 4: the Settings tab, WP-CLI, Copy diagnostics, the multisite suite (F6). Open question 1 is settled at the start of milestone 1, question 2 the `seo` source in milestone 2, question 3 milestone 3, question 4 milestone 1's batch size, question 5 the block editor's Insert in milestone 2.
-
-**v0.2** (SPEC §7 "Scope of v0.2": F7 and F8 in §8, from the **later** rows of the parity table, SPEC §4). **Build order:** F7 first: `Text\StopWords` and the three word lists, `Text\Normalizer` asking it, the `terms_rule` record, the status line and the upgrade step, then the language fixture and its tests; the three lists are read by a speaker of each language first (SPEC §15.7). F8 second: the character terms, the full-width segment marks and the minimum lengths in `Text\Normalizer` and `Index\Phrases`, the keyword field's message, then its tests; a reader of Chinese or Japanese checks its minimums first (SPEC §15.6). F7 and F8 need F1 and F3 to exist, and nothing else from v0.1.
 
 **Next:** feedback from the first users, then what stays **later** in SPEC §7 (several links at once, automatic linking, editing and deleting links, shortcode text: each waits for Mike's decision on SPEC §6), then the Pro candidates (in the Pro repo, once v0.1 ships).
