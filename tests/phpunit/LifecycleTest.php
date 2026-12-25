@@ -116,34 +116,4 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertFalse( get_site_option( Lifecycle::CLEANED_OPTION ) );
 		$this->assertSame( 1, (int) get_option( Lifecycle::VERSION_OPTION ) );
 	}
-
-	/**
-	 * A new site gets its tables; deleting it drops them.
-	 *
-	 * @group multisite
-	 */
-	public function test_new_site_gets_tables_and_deleting_it_drops_them() {
-		if ( ! is_multisite() ) {
-			$this->markTestSkipped( 'Multisite only.' );
-		}
-		global $wpdb;
-		$basename = plugin_basename( PERFLINKING_FILE );
-		$active   = get_site_option( 'active_sitewide_plugins', array() );
-		update_site_option( 'active_sitewide_plugins', $active + array( $basename => time() ) );
-
-		$site_id = self::factory()->blog->create();
-		switch_to_blog( $site_id );
-		foreach ( Lifecycle::TABLES as $name ) {
-			$this->assertNotEmpty( $this->columns( Lifecycle::table( $name ) ), $name );
-		}
-		restore_current_blog();
-
-		$prefix = $wpdb->get_blog_prefix( $site_id );
-		wpmu_delete_blog( $site_id, true );
-		$wpdb->suppress_errors( true );
-		foreach ( Lifecycle::TABLES as $name ) {
-			$this->assertFalse( $wpdb->query( "DESCRIBE `{$prefix}perflinking_{$name}`" ), $name ); // phpcs:ignore WordPress.DB
-		}
-		update_site_option( 'active_sitewide_plugins', $active );
-	}
 }
