@@ -28,15 +28,16 @@ test.describe( 'Nothing changes content on its own', () => {
 		// Index, from the screen's button (POST /index), then drain the jobs.
 		await admin.visitAdminPage( 'tools.php', 'page=performant-internal-linking' );
 		const indexed = page.waitForResponse( ( r ) => r.request().method() === 'POST' && decodeURIComponent( r.url() ).includes( 'performant-linking/v1/index' ) );
+		// The screen polls /status and reloads itself once the job is done (assets/admin.js).
+		const reloaded = page.waitForEvent( 'load', { timeout: 120_000 } );
 		await page.getByRole( 'button', { name: /^(Build|Rebuild) index$/ } ).click();
 		expect( ( await indexed ).ok() ).toBe( true );
-		// The job runs on cron: drain until the screen no longer offers Cancel.
-		await expect( async () => {
-			runDueCron();
-			await page.reload();
-			await expect( page.getByRole( 'button', { name: 'Cancel' } ) ).toHaveCount( 0, { timeout: 2_000 } );
-		} ).toPass( { timeout: 120_000 } );
-		await expect( page.locator( '[data-perflinking-status]' ) ).toContainText( /Index built/ );
+		await reloaded;
+		await expect( page.locator( '[data-perflinking-status]' ) ).toContainText( /Index built/, { timeout: 120_000 } );
+		await expect( page.getByRole( 'button', { name: 'Rebuild index' } ) ).toBeVisible();
+		// The drain is recurring and may not be due (or scheduled) yet: run one drain directly, then what's due.
+		testsCli( `wp eval '\\Performant\\InternalLinking\\Jobs\\Drain::run();'` );
+		runDueCron();
 		expect( contents() ).toEqual( before );
 
 		// Open E, ask for suggestions, then save with no edit.
