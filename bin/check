@@ -282,6 +282,10 @@ check_e2e() {
 # load makes no more queries with the plugin active than without it. Measured
 # with `wp profile stage` (all stages' queries), twice each way after a warm-up
 # load, taking the lower count. Our plugin is re-activated however it ends.
+# Action Scheduler deletes its migration status when any plugin is deactivated,
+# and the next load then schedules a migration (about 8 queries) on whichever
+# side is measured. So each side settles it first, and the option is put back
+# as it was on exit (performant-document-library#208, #156).
 check_budget() {
 	local line
 	# shellcheck disable=SC2016 # expands inside the stack
@@ -293,14 +297,27 @@ check_budget() {
 	step budget budget.log 'set -e
 		w() { runuser -u www-data -- wp "$@"; }
 		net=""; [ "$(w eval "echo is_multisite() ? 1 : 0;")" = 1 ] && net=--network
-		queries() { w profile stage --fields=stage,query_count --format=csv | awk -F, "NR > 1 { s += \$2 } END { print s + 0 }"; }
+		rows=$(mktemp)
+		queries() { w profile stage --fields=stage,query_count --format=csv | tee -a "$rows" | awk -F, "NR > 1 { s += \$2 } END { print s + 0 }"; }
 		lower() { a=$(queries); b=$(queries); [ "$a" -le "$b" ] && echo "$a" || echo "$b"; }
-		trap "w plugin activate performant-internal-linking $net --quiet" EXIT
+		side_log() { cat "$rows"; : > "$rows"; w profile hook --all --spotlight; }
+		settle() { w option update action_scheduler_migration_status complete --quiet; w cron event run --due-now --quiet 2>/dev/null || true; }
+		orig=$(w option get action_scheduler_migration_status 2>/dev/null) && had=1 || had=0
+		restore() {
+			if [ "$had" = 1 ]; then w option update action_scheduler_migration_status "$orig" --quiet; else w option delete action_scheduler_migration_status --quiet 2>/dev/null || true; fi
+			w plugin activate performant-internal-linking $net --quiet
+			rm -f "$rows"
+		}
+		trap restore EXIT
+		settle
 		queries >/dev/null
 		on=$(lower)
+		side_log
 		w plugin deactivate performant-internal-linking $net --quiet
+		settle
 		queries >/dev/null
 		off=$(lower)
+		side_log
 		echo "front-end queries: active $on, inactive $off"
 		[ "$on" -le "$off" ]'
 	line="$(grep -m1 '^front-end queries:' "$LOGS/budget.log" || tail -n1 "$LOGS/budget.log")"
