@@ -11,6 +11,14 @@
 	};
 	const ROUTE = '/performant-linking/v1/';
 
+	// The line under a suggestion's title: where the phrase was found, then the number it names.
+	function metaLine( item ) {
+		/* translators: 1: where the phrase was found, such as Title, 2: how many internal links point to the post */
+		return __( '%1$s · Links in: %2$s', domain )
+			.replace( '%1$s', SOURCES[ item.source ] || item.source )
+			.replace( '%2$s', Number( item.in_links ).toLocaleString() );
+	}
+
 	// A block's content as a string of HTML: a rich-text value converts, a string stays (SPEC §15.5).
 	function html( content ) {
 		if ( content && typeof content.toHTMLString === 'function' ) {
@@ -204,7 +212,7 @@
 						'li',
 						{ key: item.target_id + ':' + item.block_id },
 						el( 'strong', { className: 'perflinking-title' }, item.title ),
-						el( 'div', { className: 'perflinking-meta' }, ( SOURCES[ item.source ] || item.source ) + ' · ' + item.in_links ),
+						el( 'div', { className: 'perflinking-meta' }, metaLine( item ) ),
 						el( 'div', { className: 'perflinking-context' }, item.before, el( 'strong', null, item.anchor ), item.after ),
 						el(
 							'div',

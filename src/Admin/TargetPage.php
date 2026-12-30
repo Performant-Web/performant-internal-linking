@@ -138,7 +138,9 @@ final class TargetPage {
 		echo '<li data-perflinking-line-source="' . (int) $source . '" data-perflinking-anchor="' . esc_attr( $row['anchor'] ) . '">';
 		echo '<strong>' . ( $edit ? '<a href="' . esc_url( $edit ) . '">' . esc_html( $title ) . '</a>' : esc_html( $title ) ) . '</strong><br>';
 		echo '<span data-perflinking-sentence>' . esc_html( $row['before'] ) . '<b>' . esc_html( $row['anchor'] ) . '</b>' . esc_html( $row['after'] ) . '</span><br>';
-		echo '<span class="description">' . esc_html( $labels[ $row['source'] ] ?? $row['source'] ) . ' · ' . (int) $row['score'] . '</span> ';
+		/* translators: 1: where the phrase was found, such as Title, 2: the match score */
+		$meta = sprintf( __( '%1$s · Score: %2$s', 'performant-internal-linking' ), $labels[ $row['source'] ] ?? $row['source'], number_format_i18n( (int) $row['score'] ) );
+		echo '<span class="description">' . esc_html( $meta ) . '</span> ';
 		echo '<span data-perflinking-actions-line>';
 		if ( $row['can_edit'] ) {
 			echo '<button type="button" class="button button-small" data-perflinking-insert>' . esc_html__( 'Insert link', 'performant-internal-linking' ) . '</button> ';
