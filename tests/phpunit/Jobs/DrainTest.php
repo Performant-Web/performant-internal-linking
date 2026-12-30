@@ -14,6 +14,7 @@ use Performant\InternalLinking\Jobs\Drain;
 use Performant\InternalLinking\Lifecycle;
 use Performant\InternalLinking\Plugin;
 use Performant\InternalLinking\State;
+use Performant\InternalLinking\Suggest\Ranker;
 use Performant\InternalLinking\Tests\Fixtures\LinkingFixture;
 use Performant\InternalLinking\Text\Extractor;
 use Performant\InternalLinking\Text\Normalizer;
@@ -266,5 +267,58 @@ class DrainTest extends WP_UnitTestCase {
 			$count += isset( $hooks['perflinking_job_drain'] ) ? 1 : 0;
 		}
 		$this->assertSame( 1, $count );
+	}
+
+	/**
+	 * SPEC §8 F3: a link inserted in the editor and saved is counted once the drain has run.
+	 */
+	public function test_inserted_and_saved_link_is_counted_after_the_drain(): void {
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user );
+		}
+		wp_set_current_user( $user );
+
+		$suggestion = $this->suggestion_for( $this->ids['E'], $this->ids['A'] );
+		$this->assertNotNull( $suggestion );
+		$anchor = $suggestion['anchor'];
+		$link   = '<a href="' . get_permalink( $this->ids['A'] ) . '">' . $anchor . '</a>';
+		$count  = 0;
+		$saved  = str_replace( $anchor, $link, get_post( $this->ids['E'] )->post_content, $count );
+		$this->assertSame( 1, $count );
+
+		wp_update_post(
+			array(
+				'ID'           => $this->ids['E'],
+				'post_content' => $saved,
+			)
+		);
+		$this->assertSame( '1', $this->row( 'E' )['queued'] );
+		$this->assertSame( '1', $this->row( 'A' )['in_links'] );
+		$this->assertSame( '0', $this->row( 'E' )['out_internal'] );
+
+		Drain::run();
+
+		$this->assertSame( '2', $this->row( 'A' )['in_links'] );
+		$this->assertSame( '1', $this->row( 'E' )['out_internal'] );
+		$this->assertSame( 1, $this->rows( 'links', 'source_id = ' . $this->ids['E'] . ' AND target_id = ' . $this->ids['A'] . ' AND n = 1' ) );
+	}
+
+	/**
+	 * The suggestion from Ranker for one target, as the panel's request gets it.
+	 *
+	 * @param int $source_id The post being edited.
+	 * @param int $target_id The target to find.
+	 * @return array<string,mixed>|null
+	 */
+	private function suggestion_for( int $source_id, int $target_id ): ?array {
+		$source = get_post( $source_id );
+		$result = ( new Ranker( new Normalizer( 'en_US' ) ) )->suggest( $source, array( '' => $source->post_content ) );
+		foreach ( $result['suggestions'] as $item ) {
+			if ( (int) $item['target_id'] === $target_id ) {
+				return $item;
+			}
+		}
+		return null;
 	}
 }
