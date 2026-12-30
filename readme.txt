@@ -117,6 +117,7 @@ Actions:
 == Changelog ==
 
 = 0.1.0 =
+* Fix: the target page's search says "Reading posts…" until it has counted its posts, not "0 of 0".
 * Fix: Cancel shows only while an index is being built, and Build index hides during a build.
 * Fix: filtering the Links tab by content type no longer shows an error.
 * Admin: a search on the Links tab keeps the sort and the type filter.

@@ -79,7 +79,10 @@
 				if ( status.scan.running && status.scan.target_id === targetId ) {
 					const out = page.querySelector( '[data-perflinking-scan-progress]' );
 					if ( out ) {
-						out.textContent = sprintf( /* translators: 1: posts read, 2: total posts. */ __( 'Reading posts: %1$d of %2$d', 'performant-internal-linking' ), status.scan.progress.done, status.scan.progress.total );
+						// Until the search has counted its posts, a total of 0 would read as "nothing to search".
+						out.textContent = status.scan.progress.total
+							? sprintf( /* translators: 1: posts read, 2: total posts. */ __( 'Reading posts: %1$d of %2$d', 'performant-internal-linking' ), status.scan.progress.done, status.scan.progress.total )
+							: __( 'Reading posts…', 'performant-internal-linking' );
 					}
 					scanTimer = window.setTimeout( scanPoll, 2000 );
 				} else {

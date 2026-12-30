@@ -78,8 +78,11 @@ final class TargetPage {
 	 * @param array<string,mixed> $job The stored job.
 	 */
 	private static function searching( array $job ): void {
-		/* translators: 1: posts read, 2: total posts. */
-		$text = sprintf( __( 'Reading posts: %1$d of %2$d', 'performant-internal-linking' ), (int) $job['progress']['done'], (int) $job['progress']['total'] );
+		$total = (int) ( $job['progress']['total'] ?? 0 );
+		// Until the search has counted its posts, a total of 0 would read as "nothing to search".
+		$text = $total
+			? sprintf( /* translators: 1: posts read, 2: total posts. */ __( 'Reading posts: %1$d of %2$d', 'performant-internal-linking' ), (int) $job['progress']['done'], $total )
+			: __( 'Reading posts…', 'performant-internal-linking' );
 		echo '<p><span data-perflinking-scan-progress>' . esc_html( $text ) . '</span> <button type="button" class="button" data-perflinking-scan-cancel>' . esc_html__( 'Cancel', 'performant-internal-linking' ) . '</button></p>';
 	}
 
