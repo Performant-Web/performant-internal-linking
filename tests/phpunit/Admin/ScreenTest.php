@@ -11,6 +11,7 @@ use Performant\InternalLinking\Admin\Screen;
 use Performant\InternalLinking\Jobs\IndexJob;
 use Performant\InternalLinking\Jobs\Runner;
 use Performant\InternalLinking\Jobs\ScanJob;
+use Performant\InternalLinking\Jobs\Store;
 use Performant\InternalLinking\Lifecycle;
 use Performant\InternalLinking\Suggest\InboundScan;
 use Performant\InternalLinking\Tests\Fixtures\LinkingFixture;
@@ -176,6 +177,32 @@ class ScreenTest extends WP_UnitTestCase {
 		$html = $this->target_page( $ids['C'] );
 		$this->assertStringContainsString( 'No results stored for this post.', $html );
 		$this->assertStringContainsString( 'data-perflinking-scan-start', $html );
+	}
+
+	public function test_target_page_before_the_search_has_counted_says_reading_posts(): void {
+		$ids = $this->indexed_fixture();
+		$this->assertTrue( InboundScan::start( $ids['C'] ) );
+		$html = $this->target_page( $ids['C'] );
+		$this->assertStringContainsString( 'Reading posts…', $html );
+		$this->assertStringNotContainsString( '0 of 0', $html );
+		$this->assertStringContainsString( 'data-perflinking-scan-cancel', $html );
+	}
+
+	public function test_target_page_with_a_known_total_shows_the_counts(): void {
+		$ids = $this->indexed_fixture();
+		$this->assertTrue( InboundScan::start( $ids['C'] ) );
+		Store::save(
+			ScanJob::NAME,
+			array(
+				'progress' => array(
+					'done'  => 3,
+					'total' => 10,
+				),
+			)
+		);
+		$html = $this->target_page( $ids['C'] );
+		$this->assertStringContainsString( 'Reading posts: 3 of 10', $html );
+		$this->assertStringContainsString( 'data-perflinking-scan-cancel', $html );
 	}
 
 	public function test_target_page_for_a_left_out_target(): void {
