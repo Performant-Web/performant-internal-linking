@@ -40,7 +40,7 @@ Follow the factory's [`RISK.md`](https://github.com/Performant-Web/factory/blob/
 ## Never (in addition to SPEC §6 and STANDARDS.md §1)
 
 - Never use AI, or any outside service (§6.1).
-- Never change content without an explicit action on that one link (§6.2).
+- Never change content without the owner confirming each link (§6.2).
 - Never make a change that can't be undone (§6.3).
 - Never do unbounded work (§6.4).
 - Never do anything on visitors' pages (§6.5).

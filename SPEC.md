@@ -75,9 +75,9 @@ From 83 one- and two-star reviews of the category's top plugins, keyword-tagged,
 | Optional sharing of usage data | not doing: nothing is ever sent | Must never 1 |
 | *Premium:* add inbound links to old pages | v0.1, one link at a time, each with Undo | F5 |
 | *Premium:* target keywords, with import from Yoast SEO and Rank Math | v0.1: keywords per post, and the focus keyword of either SEO plugin read where present | F1, F2 |
-| *Premium:* add several links at once; automatic linking from keywords | later, and only as links written into the content with a preview and Undo | §7 |
+| *Premium:* add several links at once; automatic linking from keywords | **v0.3**: a preview list for one target, each link with its own tick, written into the content only when the owner presses "Insert ticked links"; each link is its own change with Undo. Never on save, on a schedule or during indexing | §6, §7 |
 | *Premium:* add, edit or delete links from the report | v0.1 for adding (F5) and Undo; **v0.3** for "Remove link" on one link (unwraps its `<a>`, with Undo, F5); editing a link's address or words: not doing, the editor does that | F5, §7 |
-| *Internal Link Juicer:* automatic links from configured keywords, generated when a page is shown | not doing at output time (Must never 5); automatic linking written into the content is the "later" row above | §7 |
+| *Internal Link Juicer:* automatic links from configured keywords, generated when a page is shown | not doing at output time (Must never 5); linking from keywords written into the content after a preview is the **v0.3** row above | §7 |
 | *Internal Link Juicer:* keyword panel in the post editor | v0.1 | F2 |
 | *Internal Link Juicer:* blacklist individual posts; whitelist post types | v0.1: "Leave this post out"; content types setting | F2, F6 |
 | *Internal Link Juicer:* limits on links per page and per target | v0.1: a link limit per post; never a second link to a target the post already links to | F3, Must never 6 |
@@ -87,7 +87,7 @@ From 83 one- and two-star reviews of the category's top plugins, keyword-tagged,
 | *Internal Link Juicer:* its own index for performance; works with shortcode output | v0.1: the index. Text produced by shortcodes is not read (later) | F1 |
 | More built-in word lists | later: each list needs a reader of its language to check it before it is specified (§7) | — |
 | Languages written without spaces | later: each needs a reader of the language to check its matching numbers before it is specified (§7) | — |
-| *The "later" rows above, left for Mike to decide.* Add several links at once; automatic linking from keywords; text made by shortcodes | **not in v0.2**: each needs a change to §6 or runs other plugins' code. They stay "later" until it is decided; the PR that wrote v0.2 lists them with a recommendation | §7 |
+| *The "later" rows above, left for Mike to decide.* Add several links at once; automatic linking from keywords; text made by shortcodes | Several links and keywords: **v0.3**, decided 2026-12-30 (#168), with Must never 2 reworded. Text made by shortcodes: still later, it runs other plugins' code (§7) | §6, §7 |
 
 ## 5. Search keywords
 
@@ -101,10 +101,10 @@ How these were chosen: the category's plugins are named for "internal links" and
 
 ## 6. Must never
 
-On top of STANDARDS §1. Checked against §4: rule 2 leaves out what the most installed plugin does (automatic links from keyword rules, generated when a page is shown). Suggestions with a one-press insert do the same job with the author in control, and automatic linking written into the content is a "later" row.
+On top of STANDARDS §1. Checked against §4: rule 2 leaves out what the most installed plugin does (automatic links from keyword rules, generated when a page is shown). Suggestions with a one-press insert do the same job with the author in control; linking several posts from a target's keywords is written into the content after a preview the owner confirms (v0.3), never at output time.
 
 1. **Use AI, or any outside service.** Suggestions come from plain text matching that the plugin runs on the site's own server: the words of titles, headings and the keywords the owner sets, compared with the words of a post. No model, no embeddings, no hosted engine. The plugin makes no outbound HTTP request of any kind (outbound-request test on every flow; a test also asserts that `src/` calls no HTTP function).
-2. **Change content without an explicit action on that one link.** The server changes a post only when a user who may edit that post presses "Insert link" on one suggestion, "Remove link" on one link in the Links report (v0.3), or "Undo" on one change. One press, one link. No automatic linking, no bulk insert, no change on save, on a schedule or during indexing.
+2. **Change content without the owner confirming each link.** The server changes a post only when a user who may edit it confirms a previewed list of links, each listed and undoable on its own: "Insert link" on one suggestion, "Insert ticked links" on the ticked lines of one target's results (v0.3), "Remove link" on one link in the Links report (v0.3), or "Undo" on one change. Never on save, on a schedule or during indexing; nothing is linked that the user did not see listed and tick.
 3. **Make a change that can't be undone.** Every link the server inserts is recorded with an Undo that removes exactly that link (a removed link's Undo puts back exactly that `<a>`), and the post gets a revision of the content before and after, wherever WordPress keeps revisions for it. A link inserted in the block editor is an unsaved edit: the editor's own Undo removes it, and saving makes a revision as for any edit.
 4. **Do unbounded work** (STANDARDS N8). Saving a post only marks its row. Content is read and matched in the job runner, in time-limited batches, or in the one request a person started (the suggestions for one post, one insert), within the caps of §9 and §10. Every table has a row cap.
 5. **Do anything on visitors' pages.** No link is generated when a page is shown: the plugin registers no callback on `the_content` or on any other hook that runs while a page is rendered, and loads nothing there (+0 queries, no markup).
@@ -129,7 +129,7 @@ The plugin does the whole internal-linking job for one site, and all of it is fr
 
 **Not doing (v1), and why:**
 - **AI, matching by meaning, or any outside service** (Must never 1).
-- **Automatic linking from keyword rules, and adding several links at once.** Later, and only as links written into the content, with a preview of every change and an Undo for each. v0.1 changes one link per press.
+- **Automatic linking from keyword rules, and adding several links at once.** Not in v0.1, which changes one link per press. v0.3 (below), only as links written into the content after a preview, each with its own Undo. Never at output time (Must never 5) and never without a press.
 - **Links generated when a page is shown.** Never: it is work on every page load, and the links exist only while the plugin runs (Must never 5, P5).
 - **One-press insert in the classic editor and in page builders.** v0.1 lists the suggestions there with the link to copy. Editing a builder's stored data safely needs each builder's own format.
 - **Links in or from taxonomy archives, custom fields, widgets, templates, synced patterns and shortcode output.** Each is a new place to read and to edit safely; added from support requests. The report says what it does not count (F4).
@@ -140,7 +140,9 @@ The plugin does the whole internal-linking job for one site, and all of it is fr
 - **Built-in filler-word lists for languages other than English, and languages written without spaces.** A filter supplies a list in v0.1 (§9).
 - **A network-wide report on multisite.** Each site has its own.
 
-Still **later**, because each needs a decision about §6 or about running other code: adding several links at once and automatic linking from keyword rules (both against Must never 2 as written); reading text made by shortcodes (it runs other plugins' code in a background job, against Must never 4).
+Still **later**, because it needs a decision about running other code: reading text made by shortcodes (it runs other plugins' code in a background job, against Must never 4).
+
+**v0.3 (banked, `priority:3`): "Insert ticked links"**, decided 2026-12-30 (#168; §6 rule 2 as reworded). On a target's page (F5), each result line that may be inserted gets a tick box, unticked by default, and the list gets "Insert ticked links (<n>)". Keyword rules are the target's own keywords (F2), so this one list covers both "several links at once" and "linking from keywords"; no site-wide rule runs by itself. One press sends the ticked lines, at most 20 (the button is disabled above 20, with "Tick 20 or fewer"), to `POST /links/batch`; each line goes through F5's *Insert link* checks 1 to 9 on its own, in order, and is inserted, saved with its revisions and recorded as its own change with its own Undo, exactly as one "Insert link". A line that fails shows its own error and does not stop the others; the request stops starting new lines after 20 seconds and leaves the rest ticked with "Not inserted yet: press again". The answer lists each line's result, and `assets/admin.js` rewrites each line as for one insert. No undo-all: each change is undone on its own in the line or the History tab. Code: `Content\Inserter` (one link, as now) called once per line by the `Rest` handler; no new component. Tests: PHPUnit for the cap, a failing line among passing ones, and each line's change row and Undo; Playwright: tick two results, insert, each line reads "Link added. Undo", undo one, the other stays.
 
 **v0.3 (banked, `priority:3`):** "Remove link" in the Links report's "Links out" list. One press unwraps one `<a>`: its words stay, nothing else changes. It is recorded as a change with Undo and a revision, under the same checks as Insert (the user may edit the post; not a page-builder post; not open by another user). It is a decision in §6 (rules 2 and 7 as amended), not an open question. Editing a link's address or words stays with the editor. Languages without spaces, built-in lists for further languages, and plural endings outside English: later, from support requests. Pro candidates stay where they are.
 
@@ -351,7 +353,7 @@ When no line applies: `wp_save_post_revision()` is called so the content as it w
 
 *History tab.* The changes, newest first, 50 a page: date, the source's title, the anchor, the target's title, and "Added" with an Undo button or "Undone <date>". The table keeps 2,000 changes, oldest dropped. Empty state: "No links added from here yet." Code: `Admin\HistoryTable`, part of `Admin\Screen`. The tab lists changes before any index exists (the changes table is not part of the index). Undo rewrites the cell to "Undone <date>" with no reload; an error shows its message in the cell, with a "Revisions" link on `perflinking_link_not_found`. The button shows only for a user who can edit the source; a deleted post reads "(deleted)".
 
-Out of scope: inserting several links in one action; inserting from WP-CLI; choosing another anchor; editing posts made with a page builder.
+Out of scope in v0.1: inserting several links in one action (v0.3, §7); inserting from WP-CLI; choosing another anchor; editing posts made with a page builder.
 
 - [x] Given the indexed fixture, when the search for C finishes, then exactly 5 posts were read (A, B, D, E, G) and exactly one result is listed: E, anchor "compost heap", SEO keyword, 90.
 - [x] Given that result, when "Insert link" is pressed, then exactly one `POST /links` is made and answers 201; E's stored content differs from before only by `<a href="<C's permalink>">` before "compost heap" in the third paragraph and `</a>` after it; the words "compost heap" in E's code block are untouched; the block editor opens E with no invalid block; C's `in_links` is 1; the History tab has one line.
