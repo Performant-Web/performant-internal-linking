@@ -299,7 +299,7 @@ Out of scope: suggestions for blocks other than paragraphs and list items; one-p
 - [x] Given the same, then nothing is suggested from E's heading "Rose pruning guide for beginners" or from the words "compost heap" in its code block, and F (left out) and H (a draft) are not targets.
 - [x] Given the author types in E for 30 seconds with the sidebar open, then no request is made until Refresh is pressed; with the sidebar closed, opening the editor makes no request of ours at all.
 - [x] Given "Insert link" is pressed on A's suggestion, then the first paragraph's content is `Good <a href="<A's permalink>">pruning of roses</a> starts with sharp tools.`, the post is not saved, the list refreshes and no longer has A; pressing the editor's Undo removes the link. Given the first paragraph was edited after the list was loaded, then Insert changes nothing and the "text changed" line is shown.
-- [ ] Given that link is inserted and E saved, when the drain has run, then A's `in_links` is 2 and E's `out_internal` is 1.
+- [x] Given that link is inserted and E saved, when the drain has run, then A's `in_links` is 2 and E's `out_internal` is 1.
 - [x] Given D's suggestion is dismissed on E, then a refresh lists 3 suggestions; after "Restore dismissed (1)" it lists 4.
 - [x] Given "shipping policy" is an ignored phrase, then D is not suggested on any post.
 - [ ] Given the link limit is 1 and E's text holds one internal link, then no suggestion is returned and the panel shows the "at the limit" line with n 1 and limit 1.
