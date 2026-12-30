@@ -11,6 +11,8 @@ test.describe( 'Keywords panel', () => {
 		testsCli( 'wp post delete $(wp post list --post_type=any --post_status=any --format=ids) --force || true' );
 		const ids = JSON.parse( testsCli( 'wp eval-file wp-content/plugins/performant-internal-linking/tests/fixtures/linking/create.php' ) );
 		postId = ids.A;
+		// The suggestions route answers 409 until the index is built (SPEC §8 F3).
+		testsCli( 'wp performant-linking index' );
 	} );
 
 	test.afterAll( () => {
@@ -54,14 +56,22 @@ test.describe( 'Keywords panel', () => {
 
 	test( 'block editor sidebar', async ( { admin, page, editor } ) => {
 		const requests: string[] = [];
-		page.on( 'request', ( r ) => requests.push( r.url() ) );
+		page.on( 'request', ( r ) => requests.push( `${ r.method() } ${ decodeURIComponent( r.url() ) }` ) );
+		const ours = () => requests.filter( ( u ) => u.includes( 'performant-linking' ) );
 		await admin.visitAdminPage( 'post.php', `post=${ postId }&action=edit` );
 		await editor.setPreferences( 'core/edit-post', { welcomeGuide: false, fullscreenMode: false } );
+		// Wait for the editor to finish loading (its title field), so a request fired by editor load is caught.
+		await expect( editor.canvas.getByRole( 'textbox', { name: 'Add title' } ) ).toBeVisible();
 		const opener = page.getByRole( 'button', { name: 'Internal Linking' } ).first();
 		await expect( opener ).toBeVisible();
 		// Opening an editor asks nothing; the suggestions request comes when the sidebar is opened (SPEC §8 F2, F3).
-		expect( requests.filter( ( u ) => u.includes( 'performant-linking' ) ) ).toEqual( [] );
+		expect( ours() ).toEqual( [] );
+		const suggested = page.waitForResponse( ( r ) => r.request().method() === 'POST' && decodeURIComponent( r.url() ).includes( 'performant-linking/v1/suggestions' ) );
 		await opener.click();
+		expect( ( await suggested ).ok() ).toBe( true );
+		// After the sidebar opens, the one request of ours is the suggestions POST, and nothing else.
+		expect( ours() ).toHaveLength( 1 );
+		expect( ours()[ 0 ] ).toMatch( /^POST .*performant-linking\/v1\/suggestions/ );
 		await expect( page.getByRole( 'combobox', { name: 'Keywords' } ) ).toBeVisible();
 		await exercise( page );
 	} );
