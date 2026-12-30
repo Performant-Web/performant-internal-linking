@@ -226,18 +226,18 @@ An *idle run* is one that finds no queued row, no `menus_dirty` and no chores du
 
 Out of scope: text made by shortcodes or by blocks other than paragraphs and list items; custom fields; taxonomy archives; comments.
 
-- [ ] Given the linking fixture (§12) and no index, when Build index finishes, then the posts table has exactly 7 rows (A to G; the draft H and the password-protected I have none), all `indexed`, and `perflinking_built` is `1`.
-- [ ] Given the same run, then A has `in_links` 1 (from B, whose two links to A are one row with `n` 2), D has `in_links` 1 (from A), every other row has 0; B has `out_internal` 2, E has `out_internal` 0 and `out_external` 1; D has `in_menu` 1.
-- [ ] Given the same run, then the phrases table holds for A the `keyword` phrase `pruning rose` and the `title` phrase `rose pruning guide`; for B one `title` phrase `choose best secateur garden`, stored 3 times (one per pair of neighbouring terms); for C the `seo` phrase `compost heap` and the `heading` phrase `turning heap weekly`, and no `title` phrase; and none for F, which is left out.
-- [ ] Given a built index, when E is edited and saved, then the save request made no HTTP request, scheduled nothing, made at most 4 queries of ours, and E's row is `queued`; after one drain run E's row is `indexed` again with a newer `indexed` time.
-- [ ] Given a built index, when A is moved to the trash and the drain runs once, then A's row, its phrases and its link rows in both directions (A to D, B to A) are gone, D's `in_links` is 0, and B's "Links out" list is empty.
-- [ ] Given a built index, when A is moved to the trash, then restored and published again before the drain runs, then A's row has `gone` 0 and `queued` 1; after one drain run A's row is still there and `indexed`, its phrases are there, and A's `in_links` is still 1.
-- [ ] Given a post whose content is 1,048,577 bytes, then its row is `skipped` and the job goes on.
-- [ ] Given `perflinking_max_posts` filtered to 5 and the fixture, when the run finishes, then 5 rows exist (the 5 most recently modified of A to G; the fixture gives every post a different date) and the status header is amber: "5 of 7 posts are in the index", with the fix.
-- [ ] Given no index run has ever been started, when a post is published, then no query of ours runs and no row exists.
-- [ ] Given a running index run, when Cancel is pressed, then the job stops within one batch, rows already read stay `indexed`, and the rest are read by the drain.
-- [ ] Given a built index with no queued row, `menus_dirty` unset and `chores_ran` less than 24 hours old, when the drain fires, then it makes exactly 3 queries of ours and `drain_ran` holds the new time; given an index run is going, it makes 2 (the read and the write) and reads no row.
-- [ ] Empty state (no index): "No index yet. Build index reads your published posts on this server, a few at a time. Nothing leaves your site." with the button.
+- [x] Given the linking fixture (§12) and no index, when Build index finishes, then the posts table has exactly 7 rows (A to G; the draft H and the password-protected I have none), all `indexed`, and `perflinking_built` is `1`.
+- [x] Given the same run, then A has `in_links` 1 (from B, whose two links to A are one row with `n` 2), D has `in_links` 1 (from A), every other row has 0; B has `out_internal` 2, E has `out_internal` 0 and `out_external` 1; D has `in_menu` 1.
+- [x] Given the same run, then the phrases table holds for A the `keyword` phrase `pruning rose` and the `title` phrase `rose pruning guide`; for B one `title` phrase `choose best secateur garden`, stored 3 times (one per pair of neighbouring terms); for C the `seo` phrase `compost heap` and the `heading` phrase `turning heap weekly`, and no `title` phrase; and none for F, which is left out.
+- [x] Given a built index, when E is edited and saved, then the save request made no HTTP request, scheduled nothing, made at most 4 queries of ours, and E's row is `queued`; after one drain run E's row is `indexed` again with a newer `indexed` time.
+- [x] Given a built index, when A is moved to the trash and the drain runs once, then A's row, its phrases and its link rows in both directions (A to D, B to A) are gone, D's `in_links` is 0, and B's "Links out" list is empty.
+- [x] Given a built index, when A is moved to the trash, then restored and published again before the drain runs, then A's row has `gone` 0 and `queued` 1; after one drain run A's row is still there and `indexed`, its phrases are there, and A's `in_links` is still 1.
+- [x] Given a post whose content is 1,048,577 bytes, then its row is `skipped` and the job goes on.
+- [x] Given `perflinking_max_posts` filtered to 5 and the fixture, when the run finishes, then 5 rows exist (the 5 most recently modified of A to G; the fixture gives every post a different date) and the status header is amber: "5 of 7 posts are in the index", with the fix.
+- [x] Given no index run has ever been started, when a post is published, then no query of ours runs and no row exists.
+- [x] Given a running index run, when Cancel is pressed, then the job stops within one batch, rows already read stay `indexed`, and the rest are read by the drain.
+- [x] Given a built index with no queued row, `menus_dirty` unset and `chores_ran` less than 24 hours old, when the drain fires, then it makes exactly 3 queries of ours and `drain_ran` holds the new time; given an index run is going, it makes 2 (the read and the write) and reads no row.
+- [x] Empty state (no index): "No index yet. Build index reads your published posts on this server, a few at a time. Nothing leaves your site." with the button.
 
 **F2 What the owner controls on a post.** Code: `Editor\Panel` (puts our panel in each editor), `Rest`, `assets/editor.js`. In the block editor the panel is a sidebar named "Internal Linking"; in the classic editor it is a meta box with the same name, drawn by the same script. Both appear only on tracked content types, for a user who may edit the post. Two controls, stored as post meta and saved at once through `POST /post-settings` when changed (not with the post, so they work on content types without custom-field support); the panel shows "Saved" or the error. `Editor\Panel` prints the post's current keywords, its "left out" value, the number of dismissed targets, whether the user has our capability, and whether the plugin may edit this post (the result of `perflinking_can_edit`, which decides copy-only mode, F3) inline with the script, from the post's meta that WordPress has already loaded for the editor, so the panel can show and change them before any index exists and without a request:
 - **Keywords** (`_perflinking_keywords`, a list of strings): up to 10, each 80 characters at most and 1 to 6 words as typed. One that breaks a rule is not added and the field says which rule ("Use 1 to 6 words", "80 characters at most", "10 keywords at most"); the route refuses the same with 400. Help text: "Words people use for this post. Other posts that contain them are offered a link here. Very common words such as 'the' or 'about' are ignored." A keyword that leaves no usable term once filler words are dropped ("about us" on an English site) is stored but gives no phrase (F1).
@@ -247,10 +247,10 @@ A change, when the post has a row, writes `left_out` on the row and marks it `qu
 
 The panel also shows the suggestions of F3 and, for a tracked post, "Links to this post: <in_links>. Links from this post: <out_internal>." Both come in the answer to the suggestions request, so opening an editor asks nothing until the panel is used.
 
-- [ ] Given a keyword of 7 words is typed, then it is not added and "Use 1 to 6 words" is shown; given an 11th keyword, the field refuses it with "10 keywords at most".
-- [ ] Given the keyword "garden tools" is added to G, when the drain has run, then the phrases table holds the `keyword` phrase `garden tool` for G.
-- [ ] Given "Leave this post out" is ticked on A, then A's row has `left_out` 1 at once and A is no longer suggested for E (F3, drop rule 1); when the drain has run, A has no phrases.
-- [ ] Given a contributor who cannot edit a published post of another author, then `POST /post-settings` for that post answers 403 and nothing is stored.
+- [x] Given a keyword of 7 words is typed, then it is not added and "Use 1 to 6 words" is shown; given an 11th keyword, the field refuses it with "10 keywords at most".
+- [x] Given the keyword "garden tools" is added to G, when the drain has run, then the phrases table holds the `keyword` phrase `garden tool` for G.
+- [x] Given "Leave this post out" is ticked on A, then A's row has `left_out` 1 at once and A is no longer suggested for E (F3, drop rule 1); when the drain has run, A has no phrases.
+- [x] Given a contributor who cannot edit a published post of another author, then `POST /post-settings` for that post answers 403 and nothing is stored.
 
 **F3 Suggestions while writing.** Code: `Suggest\Matcher`, `Suggest\Ranker`, `Rest`, `Editor\Panel`, `assets/editor.js`.
 
@@ -291,28 +291,28 @@ Each suggestion carries: the target's id, title and URL; the source label of the
 
 Out of scope: suggestions for blocks other than paragraphs and list items; one-press insert outside the block editor; choosing a different anchor than the matched words.
 
-- [ ] Given the indexed fixture, when the sidebar is opened on E, then exactly one `POST /suggestions` is made and exactly 4 suggestions are listed, in this order: A (Keyword, 100, anchor "pruning of roses"), C (SEO keyword, 90, "compost heap"), D (Title, 80, "shipping policy"), B (Title, 60, "choose the best secateurs").
-- [ ] Given the same, then nothing is suggested from E's heading "Rose pruning guide for beginners" or from the words "compost heap" in its code block, and F (left out) and H (a draft) are not targets.
-- [ ] Given the author types in E for 30 seconds with the sidebar open, then no request is made until Refresh is pressed; with the sidebar closed, opening the editor makes no request of ours at all.
-- [ ] Given "Insert link" is pressed on A's suggestion, then the first paragraph's content is `Good <a href="<A's permalink>">pruning of roses</a> starts with sharp tools.`, the post is not saved, the list refreshes and no longer has A; pressing the editor's Undo removes the link. Given the first paragraph was edited after the list was loaded, then Insert changes nothing and the "text changed" line is shown.
+- [x] Given the indexed fixture, when the sidebar is opened on E, then exactly one `POST /suggestions` is made and exactly 4 suggestions are listed, in this order: A (Keyword, 100, anchor "pruning of roses"), C (SEO keyword, 90, "compost heap"), D (Title, 80, "shipping policy"), B (Title, 60, "choose the best secateurs").
+- [x] Given the same, then nothing is suggested from E's heading "Rose pruning guide for beginners" or from the words "compost heap" in its code block, and F (left out) and H (a draft) are not targets.
+- [x] Given the author types in E for 30 seconds with the sidebar open, then no request is made until Refresh is pressed; with the sidebar closed, opening the editor makes no request of ours at all.
+- [x] Given "Insert link" is pressed on A's suggestion, then the first paragraph's content is `Good <a href="<A's permalink>">pruning of roses</a> starts with sharp tools.`, the post is not saved, the list refreshes and no longer has A; pressing the editor's Undo removes the link. Given the first paragraph was edited after the list was loaded, then Insert changes nothing and the "text changed" line is shown.
 - [ ] Given that link is inserted and E saved, when the drain has run, then A's `in_links` is 2 and E's `out_internal` is 1.
-- [ ] Given D's suggestion is dismissed on E, then a refresh lists 3 suggestions; after "Restore dismissed (1)" it lists 4.
-- [ ] Given "shipping policy" is an ignored phrase, then D is not suggested on any post.
+- [x] Given D's suggestion is dismissed on E, then a refresh lists 3 suggestions; after "Restore dismissed (1)" it lists 4.
+- [x] Given "shipping policy" is an ignored phrase, then D is not suggested on any post.
 - [ ] Given the link limit is 1 and E's text holds one internal link, then no suggestion is returned and the panel shows the "at the limit" line with n 1 and limit 1.
-- [ ] Given a new draft with the paragraph "We sell tools for pruning. Roses are extra.", then A is not suggested (the two terms are in different segments); with "We sell tools for pruning roses." A is suggested with the anchor "pruning roses".
-- [ ] Given a paragraph whose content is `pruning <em>roses</em>`, then A is not suggested (the two words are in different text nodes); given `pruning <em>roses</em> and pruning roses`, A is suggested once, and Insert gives `pruning <em>roses</em> and <a href="<A's permalink>">pruning roses</a>`.
-- [ ] Given a title of 6 terms and a text that holds 2 of them one after another, then nothing is suggested; with 3, it is suggested with score 40. Given "choose the best secateurs" is an ignored phrase, then B is not suggested on E.
-- [ ] Given E in the classic editor, when "Find link suggestions" is pressed, then the same 4 suggestions are listed from the saved content, each with "Copy link" and no Insert button; the same in the block editor's sidebar when `perflinking_can_edit` returns false for E.
-- [ ] Given a subscriber or a logged-out request, or an author asking about another author's post, then `/suggestions` and `/dismiss` answer 401 or 403.
+- [x] Given a new draft with the paragraph "We sell tools for pruning. Roses are extra.", then A is not suggested (the two terms are in different segments); with "We sell tools for pruning roses." A is suggested with the anchor "pruning roses".
+- [x] Given a paragraph whose content is `pruning <em>roses</em>`, then A is not suggested (the two words are in different text nodes); given `pruning <em>roses</em> and pruning roses`, A is suggested once, and Insert gives `pruning <em>roses</em> and <a href="<A's permalink>">pruning roses</a>`.
+- [x] Given a title of 6 terms and a text that holds 2 of them one after another, then nothing is suggested; with 3, it is suggested with score 40. Given "choose the best secateurs" is an ignored phrase, then B is not suggested on E.
+- [x] Given E in the classic editor, when "Find link suggestions" is pressed, then the same 4 suggestions are listed from the saved content, each with "Copy link" and no Insert button; the same in the block editor's sidebar when `perflinking_can_edit` returns false for E.
+- [x] Given a subscriber or a logged-out request, or an author asking about another author's post, then `/suggestions` and `/dismiss` answer 401 or 403.
 - [ ] Given each line of the states table, then that text is shown.
 
 **F4 The Links report and orphans.** Code: the Links tab of `Admin\Screen`. One row per tracked post, 50 a page: Title (linking to the editor), Type, Links in (`in_links`), Links out (`out_internal`), External (`out_external`), Words, and a note (In a menu; Left out; the `state` label when it isn't `indexed`). Views with counts: All, Orphans, No links out (`out_internal` 0), Left out, Not read (`new`, `skipped`, `failed`). A filter by content type; a search that matches part of the title. Default order: `in_links`, fewest first, then `modified`, newest first; sortable by Links in, Links out and Words. "Links in" opens the same tab listing the posts that link to that post; "Links out" the posts it links to. Row actions: "Find posts that could link here" (F5), Edit, View. Under the table: "Counted: links in the content of posts. Not counted: links in menus (shown as 'In a menu'), widgets, templates, patterns, the Page List block and custom fields."
 
-- [ ] Given the indexed fixture, then the Orphans view lists exactly B, C, E and G (4); A and D have a link in, D is also in a menu, F is left out.
-- [ ] Given the fixture, then "No links out" lists C, D, E, F and G (5), and clicking A's "Links in" lists exactly B.
-- [ ] Given a static front page with no link to it, then it is not listed under Orphans.
+- [x] Given the indexed fixture, then the Orphans view lists exactly B, C, E and G (4); A and D have a link in, D is also in a menu, F is left out.
+- [x] Given the fixture, then "No links out" lists C, D, E, F and G (5), and clicking A's "Links in" lists exactly B.
+- [x] Given a static front page with no link to it, then it is not listed under Orphans.
 - [ ] Given 20,000 rows, then the tab renders within §10 and paginates at 50.
-- [ ] Empty state of a view: "No posts here." Before any index: the F1 empty state.
+- [x] Empty state of a view: "No posts here." Before any index: the F1 empty state.
 
 **F5 Linking to a post from the posts that mention it.** Code: `Suggest\InboundScan` (`Jobs\ScanJob`), `Content\Inserter`, `Content\Changes`, the History tab of `Admin\Screen`.
 
@@ -351,20 +351,20 @@ When no line applies: `wp_save_post_revision()` is called so the content as it w
 
 Out of scope: inserting several links in one action; inserting from WP-CLI; choosing another anchor; editing posts made with a page builder.
 
-- [ ] Given the indexed fixture, when the search for C finishes, then exactly 5 posts were read (A, B, D, E, G) and exactly one result is listed: E, anchor "compost heap", SEO keyword, 90.
-- [ ] Given that result, when "Insert link" is pressed, then exactly one `POST /links` is made and answers 201; E's stored content differs from before only by `<a href="<C's permalink>">` before "compost heap" in the third paragraph and `</a>` after it; the words "compost heap" in E's code block are untouched; the block editor opens E with no invalid block; C's `in_links` is 1; the History tab has one line.
-- [ ] Given the same insert on a content type with revisions, then E has a revision holding the content before and one holding the content after.
-- [ ] Given that change, when Undo is pressed, then E's content is byte for byte what it was before the insert, the change reads "Undone", and C's `in_links` is 0.
-- [ ] Given E's link to C was removed by hand after the insert, when Undo is pressed, then the answer is 409 `perflinking_link_not_found` and E is not changed.
-- [ ] Given the words "compost heap" in E were edited to "compost bin" after the search, when "Insert link" is pressed, then the answer is 409 `perflinking_text_changed` and E is not changed.
-- [ ] Given another user holds E's edit lock, then the insert answers 409 `perflinking_locked` and E is not changed.
-- [ ] Given `perflinking_can_edit` returns false for E, then E's line in the results for C shows "Copy link" and "Edit post" with the page-builder note and no Insert button, and `POST /links` for E answers 409 `perflinking_cannot_edit` with E unchanged.
-- [ ] Given a source containing an `<iframe>`: when a user without `unfiltered_html` presses "Insert link", then the answer is 409 `perflinking_would_strip` and the post is not changed; when a user with `unfiltered_html` does, then the link is added and the `<iframe>` is still there, byte for byte.
-- [ ] Given the search for G ("Tool Care", no keywords), then the "Nothing found" line is shown; given the search for a post with a one-word title and no keywords, the "nothing to match" line.
-- [ ] Given "Leave this post out" was ticked on C a moment ago and the drain has not run, then `POST /scan` for C answers 409 `perflinking_nothing_to_match`, no post is read, and the page shows the left-out line.
-- [ ] Given E's result for C is dismissed, then the line disappears without a page reload, the stored result is deleted, and opening the page again shows "No results stored for this post." with the Search button.
-- [ ] Given a search is running, then a second `POST /scan` and a `POST /index` answer 409 `perflinking_busy`.
-- [ ] Given a user with our capability who cannot edit the source, or a subscriber, then `POST /links` answers 403 and nothing changes.
+- [x] Given the indexed fixture, when the search for C finishes, then exactly 5 posts were read (A, B, D, E, G) and exactly one result is listed: E, anchor "compost heap", SEO keyword, 90.
+- [x] Given that result, when "Insert link" is pressed, then exactly one `POST /links` is made and answers 201; E's stored content differs from before only by `<a href="<C's permalink>">` before "compost heap" in the third paragraph and `</a>` after it; the words "compost heap" in E's code block are untouched; the block editor opens E with no invalid block; C's `in_links` is 1; the History tab has one line.
+- [x] Given the same insert on a content type with revisions, then E has a revision holding the content before and one holding the content after.
+- [x] Given that change, when Undo is pressed, then E's content is byte for byte what it was before the insert, the change reads "Undone", and C's `in_links` is 0.
+- [x] Given E's link to C was removed by hand after the insert, when Undo is pressed, then the answer is 409 `perflinking_link_not_found` and E is not changed.
+- [x] Given the words "compost heap" in E were edited to "compost bin" after the search, when "Insert link" is pressed, then the answer is 409 `perflinking_text_changed` and E is not changed.
+- [x] Given another user holds E's edit lock, then the insert answers 409 `perflinking_locked` and E is not changed.
+- [x] Given `perflinking_can_edit` returns false for E, then E's line in the results for C shows "Copy link" and "Edit post" with the page-builder note and no Insert button, and `POST /links` for E answers 409 `perflinking_cannot_edit` with E unchanged.
+- [x] Given a source containing an `<iframe>`: when a user without `unfiltered_html` presses "Insert link", then the answer is 409 `perflinking_would_strip` and the post is not changed; when a user with `unfiltered_html` does, then the link is added and the `<iframe>` is still there, byte for byte.
+- [x] Given the search for G ("Tool Care", no keywords), then the "Nothing found" line is shown; given the search for a post with a one-word title and no keywords, the "nothing to match" line.
+- [x] Given "Leave this post out" was ticked on C a moment ago and the drain has not run, then `POST /scan` for C answers 409 `perflinking_nothing_to_match`, no post is read, and the page shows the left-out line.
+- [x] Given E's result for C is dismissed, then the line disappears without a page reload, the stored result is deleted, and opening the page again shows "No results stored for this post." with the Search button.
+- [x] Given a search is running, then a second `POST /scan` and a `POST /index` answer 409 `perflinking_busy`.
+- [x] Given a user with our capability who cannot edit the source, or a subscriber, then `POST /links` answers 403 and nothing changes.
 
 **F6 Screen, settings, WP-CLI, status.** Code: `Admin\Screen` (CORE C3), `Rest`, `Status`, `Cli`. Tools → Internal Linking, one screen, rendered by the server:
 - **Status header** (`Status`), above the tabs: the first matching line, top to bottom.
@@ -393,12 +393,12 @@ WP-CLI (a person at the shell has our capability):
 - `wp performant-linking cleanup --network`: removes the plugin's data from every site of a network, 100 sites at a time (§14).
 - Exit codes: 0 when the command finished, with or without rows to print; 1 when a run stopped on an error, when a post this run read ended `failed`, when `index` or `inbound` is started while an index run or a search is going ("An index run or a search is going. Try again when it has finished."; nothing is started), or when `list`, `suggest` or `inbound` is used before any index exists ("Build the index first: wp performant-linking index"); 2 for a value we check and refuse (a post id that is not a tracked post, an unknown `--view` or `--format`). WP-CLI's own argument errors exit 1 before our code runs.
 
-- [ ] Given a subscriber or a logged-out request, then the screen and every REST route answer 403 or 401.
-- [ ] Given each line of the status-header table, then the header shows that colour and text, and the higher line wins when two apply.
-- [ ] Given the content types setting is changed to pages only and the index rebuilt, then only D has a row.
-- [ ] Given a link limit of 0 or 101, an ignored phrase of 81 characters, or every content type unticked, then saving answers 400 naming the field and nothing is stored.
-- [ ] Given `wp performant-linking list --view=orphans --format=csv` on the indexed fixture, then the output is valid CSV with the ten columns and exactly the rows B, C, E and G, and the exit code is 0.
-- [ ] Given the indexed fixture and `wp performant-linking suggest 999999`, then the exit code is 2; given `wp performant-linking list` before any index exists, the exit code is 1 with the message above.
+- [x] Given a subscriber or a logged-out request, then the screen and every REST route answer 403 or 401.
+- [x] Given each line of the status-header table, then the header shows that colour and text, and the higher line wins when two apply.
+- [x] Given the content types setting is changed to pages only and the index rebuilt, then only D has a row.
+- [x] Given a link limit of 0 or 101, an ignored phrase of 81 characters, or every content type unticked, then saving answers 400 naming the field and nothing is stored.
+- [x] Given `wp performant-linking list --view=orphans --format=csv` on the indexed fixture, then the output is valid CSV with the ten columns and exactly the rows B, C, E and G, and the exit code is 0.
+- [x] Given the indexed fixture and `wp performant-linking suggest 999999`, then the exit code is 2; given `wp performant-linking list` before any index exists, the exit code is 1 with the message above.
 
 ## 9. Design
 
