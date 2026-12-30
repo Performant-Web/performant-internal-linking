@@ -67,7 +67,8 @@ final class Links {
 	 */
 	public static function resolve( string $href, int $source_id ): int {
 		$url = \WP_Http::make_absolute_url( trim( $href ), home_url( '/' ) );
-		$url = (string) strtok( (string) strtok( $url, '#' ), '?' );
+		// The query stays: a post type's query var (`?book=slug`) is its permalink (SPEC §8 F1).
+		$url = (string) strtok( $url, '#' );
 		// Same site under another case or www.: use the home URL's own host, which url_to_postid() expects.
 		$home = (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST );
 		$port = wp_parse_url( home_url( '/' ), PHP_URL_PORT );
@@ -155,16 +156,44 @@ final class Links {
 	}
 
 	/**
-	 * The post ID for an absolute URL without query or fragment, 0 if none.
+	 * The post ID for an absolute URL without fragment, 0 if none.
 	 *
-	 * @param string $url URL.
+	 * @param string $url URL, possibly with a query string.
 	 */
 	private static function lookup( string $url ): int {
+		$bare = (string) strtok( $url, '?' );
+		$id   = self::query_var_post( (string) wp_parse_url( $url, PHP_URL_QUERY ) );
+		if ( $id > 0 ) {
+			return $id;
+		}
 		$home = untrailingslashit( home_url( '/' ) );
-		if ( untrailingslashit( $url ) === $home && 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) > 0 ) {
+		if ( untrailingslashit( $bare ) === $home && 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) > 0 ) {
 			return (int) get_option( 'page_on_front' );
 		}
-		return (int) url_to_postid( $url );
+		return (int) url_to_postid( $bare );
+	}
+
+	/**
+	 * The post a public post type's query var names (`?book=slug`), 0 if none.
+	 *
+	 * It does not read these: a type registered with rewrite false has its permalink only in the query.
+	 *
+	 * @param string $query The query string, without the '?'.
+	 */
+	private static function query_var_post( string $query ): int {
+		if ( '' === $query ) {
+			return 0;
+		}
+		parse_str( $query, $vars );
+		foreach ( get_post_types( array( 'public' => true ), 'objects' ) as $type ) {
+			$var = is_string( $type->query_var ) ? $type->query_var : '';
+			if ( '' === $var || empty( $vars[ $var ] ) || ! is_string( $vars[ $var ] ) ) {
+				continue;
+			}
+			$post = get_page_by_path( $vars[ $var ], OBJECT, $type->name );
+			return $post ? (int) $post->ID : 0;
+		}
+		return 0;
 	}
 
 	/**

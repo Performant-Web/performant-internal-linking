@@ -234,6 +234,104 @@ class LinksTest extends WP_UnitTestCase {
 		$this->assertSame( 2, $calls );
 	}
 
+	public function tear_down() {
+		foreach ( array( 'book', 'manual', 'hidden' ) as $type ) {
+			unregister_post_type( $type );
+		}
+		parent::tear_down();
+	}
+
+	public function viewable_type_cases(): array {
+		$rows = array();
+		foreach ( array( '/%postname%/', '/%year%/%monthnum%/%postname%/' ) as $structure ) {
+			foreach ( array( 'post', 'page', 'child_page', 'book', 'manual_child', 'query_var_only', 'fragment_and_query' ) as $kind ) {
+				$rows[ $kind . ' ' . $structure ] = array( $structure, $kind );
+			}
+		}
+		return $rows;
+	}
+
+	/**
+	 * SPEC §15 4 (post types): each kind of viewable post resolves from its own permalink.
+	 *
+	 * @dataProvider viewable_type_cases
+	 * @param string $structure The permalink structure.
+	 * @param string $kind      Which kind of post, see create_viewable_case().
+	 */
+	public function test_resolve_every_kind_of_viewable_type( string $structure, string $kind ): void {
+		register_post_type(
+			'book',
+			array(
+				'public'  => true,
+				'rewrite' => array( 'slug' => 'books' ),
+			)
+		);
+		register_post_type(
+			'manual',
+			array(
+				'public'       => true,
+				'hierarchical' => true,
+			)
+		);
+		register_post_type(
+			'hidden',
+			array(
+				'public'    => true,
+				'rewrite'   => false,
+				'query_var' => true,
+			)
+		);
+		$this->set_permalink_structure( $structure );
+
+		$id   = $this->create_viewable_case( $kind );
+		$href = get_permalink( $id );
+		if ( 'fragment_and_query' === $kind ) {
+			$href .= '?utm=1#top';
+		}
+		Links::reset_memo();
+
+		$this->assertSame( $id, Links::resolve( $href, 0 ), $kind . ' ' . $href );
+	}
+
+	/**
+	 * The tracked post for one case: its type, its parent where the case has one.
+	 *
+	 * @param string $kind Which kind of post.
+	 * @return int The target post ID.
+	 */
+	private function create_viewable_case( string $kind ): int {
+		$types  = array(
+			'post'               => 'post',
+			'page'               => 'page',
+			'child_page'         => 'page',
+			'book'               => 'book',
+			'manual_child'       => 'manual',
+			'query_var_only'     => 'hidden',
+			'fragment_and_query' => 'post',
+		);
+		$parent = 0;
+		if ( in_array( $kind, array( 'child_page', 'manual_child' ), true ) ) {
+			$parent = self::factory()->post->create(
+				array(
+					'post_type'   => $types[ $kind ],
+					'post_title'  => 'Parent ' . $kind,
+					'post_status' => 'publish',
+				)
+			);
+			$this->track( $parent );
+		}
+		$id = self::factory()->post->create(
+			array(
+				'post_type'   => $types[ $kind ],
+				'post_title'  => 'Target ' . $kind,
+				'post_status' => 'publish',
+				'post_parent' => $parent,
+			)
+		);
+		$this->track( $id );
+		return $id;
+	}
+
 	private function in_links( int $id ): string {
 		global $wpdb;
 		return (string) $wpdb->get_var( $wpdb->prepare( 'SELECT in_links FROM ' . Lifecycle::table( 'posts' ) . ' WHERE post_id = %d', $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
