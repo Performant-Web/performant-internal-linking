@@ -34,7 +34,7 @@ test.describe( 'Suggestions in the block editor', () => {
 			'Shipping Policy',
 			'How to Choose the Best Secateurs for Your Garden',
 		] );
-		await expect( items.nth( 0 ) ).toContainText( 'Keyword' );
+		await expect( items.nth( 0 ).locator( '.perflinking-meta' ) ).toHaveText( 'Keyword · Links in: 1' );
 		await expect( items.nth( 1 ) ).toContainText( 'SEO keyword' );
 		await expect( items.nth( 2 ) ).toContainText( 'Title' );
 		expect( suggestionPosts() ).toHaveLength( 1 );

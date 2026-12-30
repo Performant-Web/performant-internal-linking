@@ -166,6 +166,22 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Dismiss', $html );
 	}
 
+	public function test_target_page_names_the_score_on_each_line(): void {
+		global $wpdb;
+		$ids = $this->indexed_fixture();
+		$this->search( $ids['C'] );
+		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			\Performant\InternalLinking\Lifecycle::table( 'suggestions' ),
+			array(
+				'source' => 'title',
+				'score'  => 80,
+			),
+			array( 'target_id' => $ids['C'] )
+		);
+		$html = $this->target_page( $ids['C'] );
+		$this->assertStringContainsString( 'Title · Score: 80', $html );
+	}
+
 	public function test_target_page_nothing_found_for_g(): void {
 		$ids = $this->indexed_fixture();
 		$this->search( $ids['G'] );
