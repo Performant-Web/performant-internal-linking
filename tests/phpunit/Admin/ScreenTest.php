@@ -82,6 +82,24 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertTrue( wp_script_is( Screen::HANDLE, 'enqueued' ) );
 	}
 
+	/**
+	 * The inline CSS WordPress holds for the `common` stylesheet.
+	 */
+	private function common_inline_css(): string {
+		return implode( ' ', (array) wp_styles()->get_data( 'common', 'after' ) );
+	}
+
+	public function test_hidden_buttons_stay_hidden_on_our_page_only(): void {
+		$hook   = get_plugin_page_hookname( Screen::SLUG, 'tools.php' );
+		$before = $this->common_inline_css();
+		Screen::enqueue( 'index.php' );
+		$this->assertSame( $before, $this->common_inline_css() );
+		Screen::enqueue( $hook );
+		$after = $this->common_inline_css();
+		$this->assertStringContainsString( '[data-perflinking-actions] [hidden]', $after );
+		$this->assertStringContainsString( 'display: none', $after );
+	}
+
 	public function test_table_error_shows_red_line_until_creation_succeeds(): void {
 		global $wpdb;
 		foreach ( Lifecycle::TABLES as $name ) {
