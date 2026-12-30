@@ -76,7 +76,7 @@ From 83 one- and two-star reviews of the category's top plugins, keyword-tagged,
 | *Premium:* add inbound links to old pages | v0.1, one link at a time, each with Undo | F5 |
 | *Premium:* target keywords, with import from Yoast SEO and Rank Math | v0.1: keywords per post, and the focus keyword of either SEO plugin read where present | F1, F2 |
 | *Premium:* add several links at once; automatic linking from keywords | later, and only as links written into the content with a preview and Undo | §7 |
-| *Premium:* add, edit or delete links from the report | v0.1 for adding (F5) and Undo; editing and deleting other links later | F5 |
+| *Premium:* add, edit or delete links from the report | v0.1 for adding (F5) and Undo; **v0.3** for "Remove link" on one link (unwraps its `<a>`, with Undo, F5); editing a link's address or words: not doing, the editor does that | F5, §7 |
 | *Internal Link Juicer:* automatic links from configured keywords, generated when a page is shown | not doing at output time (Must never 5); automatic linking written into the content is the "later" row above | §7 |
 | *Internal Link Juicer:* keyword panel in the post editor | v0.1 | F2 |
 | *Internal Link Juicer:* blacklist individual posts; whitelist post types | v0.1: "Leave this post out"; content types setting | F2, F6 |
@@ -87,7 +87,7 @@ From 83 one- and two-star reviews of the category's top plugins, keyword-tagged,
 | *Internal Link Juicer:* its own index for performance; works with shortcode output | v0.1: the index. Text produced by shortcodes is not read (later) | F1 |
 | More built-in word lists | later: each list needs a reader of its language to check it before it is specified (§7) | — |
 | Languages written without spaces | later: each needs a reader of the language to check its matching numbers before it is specified (§7) | — |
-| *The "later" rows above, left for Mike to decide.* Add several links at once; automatic linking from keywords; editing and deleting links from the report; text made by shortcodes | **not in v0.2**: each needs a change to §6 or runs other plugins' code. They stay "later" until it is decided; the PR that wrote v0.2 lists them with a recommendation | §7 |
+| *The "later" rows above, left for Mike to decide.* Add several links at once; automatic linking from keywords; text made by shortcodes | **not in v0.2**: each needs a change to §6 or runs other plugins' code. They stay "later" until it is decided; the PR that wrote v0.2 lists them with a recommendation | §7 |
 
 ## 5. Search keywords
 
@@ -104,12 +104,12 @@ How these were chosen: the category's plugins are named for "internal links" and
 On top of STANDARDS §1. Checked against §4: rule 2 leaves out what the most installed plugin does (automatic links from keyword rules, generated when a page is shown). Suggestions with a one-press insert do the same job with the author in control, and automatic linking written into the content is a "later" row.
 
 1. **Use AI, or any outside service.** Suggestions come from plain text matching that the plugin runs on the site's own server: the words of titles, headings and the keywords the owner sets, compared with the words of a post. No model, no embeddings, no hosted engine. The plugin makes no outbound HTTP request of any kind (outbound-request test on every flow; a test also asserts that `src/` calls no HTTP function).
-2. **Change content without an explicit action on that one link.** The server changes a post only when a user who may edit that post presses "Insert link" on one suggestion, or "Undo" on one change. One press, one link. No automatic linking, no bulk insert, no change on save, on a schedule or during indexing.
-3. **Make a change that can't be undone.** Every link the server inserts is recorded with an Undo that removes exactly that link, and the post gets a revision of the content before and after, wherever WordPress keeps revisions for it. A link inserted in the block editor is an unsaved edit: the editor's own Undo removes it, and saving makes a revision as for any edit.
+2. **Change content without an explicit action on that one link.** The server changes a post only when a user who may edit that post presses "Insert link" on one suggestion, "Remove link" on one link in the Links report (v0.3), or "Undo" on one change. One press, one link. No automatic linking, no bulk insert, no change on save, on a schedule or during indexing.
+3. **Make a change that can't be undone.** Every link the server inserts is recorded with an Undo that removes exactly that link (a removed link's Undo puts back exactly that `<a>`), and the post gets a revision of the content before and after, wherever WordPress keeps revisions for it. A link inserted in the block editor is an unsaved edit: the editor's own Undo removes it, and saving makes a revision as for any edit.
 4. **Do unbounded work** (STANDARDS N8). Saving a post only marks its row. Content is read and matched in the job runner, in time-limited batches, or in the one request a person started (the suggestions for one post, one insert), within the caps of §9 and §10. Every table has a row cap.
 5. **Do anything on visitors' pages.** No link is generated when a page is shown: the plugin registers no callback on `the_content` or on any other hook that runs while a page is rendered, and loads nothing there (+0 queries, no markup).
 6. **Over-link.** Never suggest a link to a post the source already links to, a link from a post to itself, or more links once the post is at its link limit; never more than 10 suggestions at a time for one post that is being written or read (F3 and `wp performant-linking suggest`), unless a developer's filter raises it; the F5 search, which lists sources for one target, keeps its own limit of 50; never inside an existing link, a heading, code or a button.
-7. **Damage a post.** An insert wraps the anchor's exact words in `<a href>` and changes nothing else: the content before and after differs only by those tags, and the block editor reports no invalid block. It never edits a post another user has open, or a post made with a page builder.
+7. **Damage a post.** An insert wraps the anchor's exact words in `<a href>` and changes nothing else: the content before and after differs only by those tags, and the block editor reports no invalid block. A removal unwraps exactly that `<a>`: its words stay and nothing else changes. It never edits a post another user has open, or a post made with a page builder.
 8. **Suggest what the owner ruled out, or what isn't public.** A post marked "Leave this post out" is never a source or a target; a dismissed pair is never suggested again; an ignored phrase never matches. Drafts, private, scheduled and password-protected posts are never targets and never appear in any list.
 9. **Mark the links it adds.** No class, `rel`, `data-` attribute or tracking parameter: an inserted link is `<a href="<the target's permalink>">` and nothing more.
 
@@ -136,11 +136,13 @@ The plugin does the whole internal-linking job for one site, and all of it is fr
 - **Click tracking.** It records what visitors do.
 - **Keywords from Google Search Console.** An outside service; the owner's keywords and the SEO plugin's focus keyword cover v0.1.
 - **Broken links, and changing a URL across the site.** A link checker's job.
-- **Editing or deleting existing links from the report.** The editor does that; v0.1 adds links and undoes its own.
+- **Editing a link's address or words from the report.** The editor does that; v0.1 adds links and undoes its own. Removing one link is v0.3 (below).
 - **Built-in filler-word lists for languages other than English, and languages written without spaces.** A filter supplies a list in v0.1 (§9).
 - **A network-wide report on multisite.** Each site has its own.
 
-Still **later**, because each needs a decision about §6 or about running other code: adding several links at once and automatic linking from keyword rules (both against Must never 2 as written); editing and deleting existing links from the report (Must never 2 and 7); reading text made by shortcodes (it runs other plugins' code in a background job, against Must never 4). Languages without spaces, built-in lists for further languages, and plural endings outside English: later, from support requests. Pro candidates stay where they are.
+Still **later**, because each needs a decision about §6 or about running other code: adding several links at once and automatic linking from keyword rules (both against Must never 2 as written); reading text made by shortcodes (it runs other plugins' code in a background job, against Must never 4).
+
+**v0.3 (banked, `priority:3`):** "Remove link" in the Links report's "Links out" list. One press unwraps one `<a>`: its words stay, nothing else changes. It is recorded as a change with Undo and a revision, under the same checks as Insert (the user may edit the post; not a page-builder post; not open by another user). It is a decision in §6 (rules 2 and 7 as amended), not an open question. Editing a link's address or words stays with the editor. Languages without spaces, built-in lists for further languages, and plural endings outside English: later, from support requests. Pro candidates stay where they are.
 
 Built-in word lists and matching numbers for any language other than English each need a reader of that language to check them before they are specified.
 
