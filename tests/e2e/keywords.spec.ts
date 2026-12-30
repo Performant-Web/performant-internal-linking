@@ -11,6 +11,8 @@ test.describe( 'Keywords panel', () => {
 		testsCli( 'wp post delete $(wp post list --post_type=any --post_status=any --format=ids) --force || true' );
 		const ids = JSON.parse( testsCli( 'wp eval-file wp-content/plugins/performant-internal-linking/tests/fixtures/linking/create.php' ) );
 		postId = ids.A;
+		// The suggestions route answers 409 until the index is built (SPEC §8 F3).
+		testsCli( 'wp performant-linking index' );
 	} );
 
 	test.afterAll( () => {
