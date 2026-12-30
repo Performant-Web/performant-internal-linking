@@ -57,9 +57,12 @@ test.describe( 'Keywords panel', () => {
 		page.on( 'request', ( r ) => requests.push( r.url() ) );
 		await admin.visitAdminPage( 'post.php', `post=${ postId }&action=edit` );
 		await editor.setPreferences( 'core/edit-post', { welcomeGuide: false, fullscreenMode: false } );
-		await page.getByRole( 'button', { name: 'Internal Linking' } ).first().click();
-		await expect( page.getByRole( 'combobox', { name: 'Keywords' } ) ).toBeVisible();
+		const opener = page.getByRole( 'button', { name: 'Internal Linking' } ).first();
+		await expect( opener ).toBeVisible();
+		// Opening an editor asks nothing; the suggestions request comes when the sidebar is opened (SPEC §8 F2, F3).
 		expect( requests.filter( ( u ) => u.includes( 'performant-linking' ) ) ).toEqual( [] );
+		await opener.click();
+		await expect( page.getByRole( 'combobox', { name: 'Keywords' } ) ).toBeVisible();
 		await exercise( page );
 	} );
 
