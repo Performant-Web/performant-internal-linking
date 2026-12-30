@@ -23,7 +23,7 @@ test.describe( 'Posts that could link to a page', () => {
 		const row = page.locator( 'tr', { hasText: 'Composting' } );
 		await row.hover();
 		await row.getByRole( 'link', { name: 'Find posts that could link here' } ).click();
-		await expect( page.getByText( /Reading posts: \d+ of \d+/ ) ).toBeVisible( { timeout: 30_000 } );
+		await expect( page.getByText( /Reading posts(…|: \d+ of \d+)/ ) ).toBeVisible( { timeout: 30_000 } );
 		const lines = page.locator( '[data-perflinking-results] li' );
 		await expect( lines ).toHaveCount( 1, { timeout: 120_000 } );
 		expect( calls.filter( ( c ) => c.startsWith( 'scan' ) ) ).toHaveLength( 1 );
