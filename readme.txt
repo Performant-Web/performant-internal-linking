@@ -1,4 +1,5 @@
 === Performant Internal Linking ===
+Contributors: performantweb
 Tags: internal links, internal linking, orphan pages, link suggestions, seo
 Requires at least: 6.8
 Tested up to: 7.2
