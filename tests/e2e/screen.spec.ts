@@ -20,9 +20,13 @@ test.describe( 'Screen', () => {
 		await admin.visitAdminPage( 'tools.php', 'page=performant-internal-linking' );
 		const status = page.locator( '[data-perflinking-status]' );
 		await expect( status ).toContainText( 'No index yet' );
+		await expect( page.locator( '[data-perflinking-cancel]' ) ).toBeHidden();
+		await expect( page.getByRole( 'button', { name: 'Build index' } ) ).toBeVisible();
 
 		await page.getByRole( 'button', { name: 'Build index' } ).click();
 		await expect( page.getByText( 'The index is being built' ) ).toBeVisible();
+		await expect( page.locator( '[data-perflinking-cancel]' ) ).toBeVisible();
+		await expect( page.locator( '[data-perflinking-build]' ) ).toBeHidden();
 
 		await expect( status ).toContainText( /Index built .*: 7 posts, 4 orphans\./, { timeout: 60_000 } );
 		await expect( page.getByRole( 'button', { name: 'Rebuild index' } ) ).toBeVisible();

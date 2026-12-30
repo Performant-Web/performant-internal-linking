@@ -21,6 +21,9 @@ final class Screen {
 	const SLUG   = 'performant-internal-linking';
 	const HANDLE = 'perflinking-admin';
 
+	// !important: buttons.css (same specificity, loaded later) sets display on .button, which would win otherwise.
+	const HIDDEN_CSS = '[data-perflinking-actions] [hidden], [data-perflinking-target] [hidden] { display: none !important; }';
+
 	/**
 	 * Page hook suffix of our screen, once registered.
 	 *
@@ -61,6 +64,7 @@ final class Screen {
 		}
 		wp_enqueue_script( self::HANDLE, plugins_url( 'assets/admin.js', PERFLINKING_FILE ), array( 'wp-api-fetch', 'wp-i18n' ), PERFLINKING_VERSION, true );
 		wp_set_script_translations( self::HANDLE, 'performant-internal-linking' );
+		wp_add_inline_style( 'common', self::HIDDEN_CSS );
 	}
 
 	/**
