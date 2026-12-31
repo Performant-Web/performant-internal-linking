@@ -251,6 +251,22 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Insert link', $html );
 	}
 
+	public function test_target_page_ticks_only_insertable_lines(): void {
+		$ids = $this->indexed_fixture();
+		$this->search( $ids['C'] );
+		$html = $this->target_page( $ids['C'] );
+		$this->assertSame( 1, substr_count( $html, 'type="checkbox" data-perflinking-tick' ) );
+		$this->assertStringNotContainsString( 'data-perflinking-tick checked', $html );
+		$this->assertMatchesRegularExpression( '/data-perflinking-insert-ticked disabled>\s*Insert ticked links \(0\)/', $html );
+		$this->assertStringContainsString( 'aria-label="Tick to insert: Spring Garden Jobs"', $html );
+
+		add_filter( 'perflinking_can_edit', '__return_false' );
+		$html = $this->target_page( $ids['C'] );
+		remove_filter( 'perflinking_can_edit', '__return_false' );
+		$this->assertStringNotContainsString( 'data-perflinking-tick', $html );
+		$this->assertStringNotContainsString( 'Insert ticked links', $html );
+	}
+
 	public function test_target_page_for_an_unknown_target(): void {
 		$this->indexed_fixture();
 		$this->assertStringContainsString( 'No posts here.', $this->target_page( 999999 ) );

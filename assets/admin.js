@@ -177,6 +177,70 @@
 				} );
 			} );
 		};
+		const ticked = function () {
+			return Array.prototype.slice.call( page.querySelectorAll( '[data-perflinking-tick]:checked' ) );
+		};
+		const batchButton = page.querySelector( '[data-perflinking-insert-ticked]' );
+		const batchNote = page.querySelector( '[data-perflinking-batch-note]' );
+		const recount = function () {
+			const n = ticked().length;
+			batchButton.textContent = sprintf( /* translators: %s: the number of ticked lines. */ __( 'Insert ticked links (%s)', 'performant-internal-linking' ), n );
+			batchButton.disabled = n < 1 || n > 20;
+			batchButton.classList.toggle( 'button-primary', n >= 1 );
+			batchNote.textContent = n > 20 ? __( 'Tick 20 or fewer.', 'performant-internal-linking' ) : '';
+		};
+		const setBoxes = function ( off ) {
+			page.querySelectorAll( '[data-perflinking-tick]' ).forEach( function ( box ) {
+				box.disabled = off;
+			} );
+		};
+		const applyResult = function ( line, result ) {
+			const box = line.querySelector( '[data-perflinking-tick]' );
+			if ( result.status === 201 ) {
+				box.remove();
+				added( line, result );
+			} else if ( result.code === 'perflinking_not_started' ) {
+				lineError( line, { message: __( 'Not inserted yet: press again', 'performant-internal-linking' ) } );
+			} else {
+				lineError( line, { message: result.message || ( result.code === 'rest_forbidden' ? __( 'You cannot edit this post.', 'performant-internal-linking' ) : '' ) } );
+			}
+		};
+		if ( batchButton ) {
+			page.addEventListener( 'change', function ( event ) {
+				if ( event.target.hasAttribute( 'data-perflinking-tick' ) ) {
+					recount();
+				}
+			} );
+			batchButton.addEventListener( 'click', function () {
+				const lines = ticked().map( function ( box ) {
+					return box.closest( '[data-perflinking-line-source]' );
+				} );
+				tNotice.hidden = true;
+				batchButton.disabled = true;
+				setBoxes( true );
+				apiFetch( {
+					path: base + '/links/batch',
+					method: 'POST',
+					data: {
+						target_id: targetId,
+						lines: lines.map( function ( line ) {
+							return { source_id: parseInt( line.getAttribute( 'data-perflinking-line-source' ), 10 ), anchor: line.getAttribute( 'data-perflinking-anchor' ) };
+						} ),
+					},
+				} ).then( function ( answer ) {
+					lines.forEach( function ( line, i ) {
+						if ( answer.results[ i ] ) {
+							applyResult( line, answer.results[ i ] );
+						}
+					} );
+				}, function ( error ) {
+					say( tNotice, message( error ) );
+				} ).then( function () {
+					setBoxes( false );
+					recount();
+				} );
+			} );
+		}
 		page.addEventListener( 'click', function ( event ) {
 			const button = event.target.closest( 'button' );
 			const line = button && button.closest( '[data-perflinking-line-source]' );

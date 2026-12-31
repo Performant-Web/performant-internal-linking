@@ -112,11 +112,27 @@ final class TargetPage {
 		if ( ! $rows ) {
 			return;
 		}
+		self::batch_bar( $rows );
 		echo '<ul data-perflinking-results>';
 		foreach ( $rows as $row ) {
 			self::result( $target_id, $row );
 		}
 		echo '</ul>';
+	}
+
+	/**
+	 * "Insert ticked links (0)", shown when at least one line may be inserted; `assets/admin.js` keeps the count.
+	 *
+	 * @param array<int,array<string,mixed>> $rows From InboundScan::results().
+	 */
+	private static function batch_bar( array $rows ): void {
+		if ( ! array_filter( array_column( $rows, 'can_edit' ) ) ) {
+			return;
+		}
+		echo '<p data-perflinking-batch><button type="button" class="button" data-perflinking-insert-ticked disabled>';
+		/* translators: %s: the number of ticked lines, in brackets. */
+		echo esc_html( sprintf( __( 'Insert ticked links (%s)', 'performant-internal-linking' ), '0' ) );
+		echo '</button> <span class="description" data-perflinking-batch-note></span></p>';
 	}
 
 	/**
@@ -136,6 +152,11 @@ final class TargetPage {
 		$edit   = get_edit_post_link( $source );
 		$title  = '' === $row['title'] ? __( '(no title)', 'performant-internal-linking' ) : $row['title'];
 		echo '<li data-perflinking-line-source="' . (int) $source . '" data-perflinking-anchor="' . esc_attr( $row['anchor'] ) . '">';
+		if ( $row['can_edit'] ) {
+			/* translators: %s: the title of the post that would get the link. */
+			$tick = sprintf( __( 'Tick to insert: %s', 'performant-internal-linking' ), $title );
+			echo '<input type="checkbox" data-perflinking-tick aria-label="' . esc_attr( $tick ) . '"> ';
+		}
 		echo '<strong>' . ( $edit ? '<a href="' . esc_url( $edit ) . '">' . esc_html( $title ) . '</a>' : esc_html( $title ) ) . '</strong><br>';
 		echo '<span data-perflinking-sentence>' . esc_html( $row['before'] ) . '<b>' . esc_html( $row['anchor'] ) . '</b>' . esc_html( $row['after'] ) . '</span><br>';
 		/* translators: 1: where the phrase was found, such as Title, 2: the match score */
