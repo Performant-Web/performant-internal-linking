@@ -17,7 +17,7 @@ Performant Internal Linking is an internal linking plugin that does the whole jo
 **What it does**
 
 * **Suggestions while you write.** In the block editor, a sidebar lists posts to link to, and one press on Insert adds the link. In the classic editor you get the same internal link suggestions with the link to copy.
-* **A Links report.** See how many links each post has in and out, find orphan pages, and list the posts with "No links out". It is the quickest way to link old posts to new posts.
+* **A Links report.** See how many links each post has in and out, find orphan pages, and list the posts with "No links out". Remove one link from the report, with Undo. It is the quickest way to link old posts to new posts.
 * **Posts that could link here.** For any post, "Find posts that could link here" lists posts that mention it. Insert one link at a time, and Undo it from the History tab.
 * **Your own rules.** Set keywords for a post, choose "Leave this post out", list ignored phrases and set a link limit per post.
 * **For support and scripts.** WP-CLI commands and a Copy diagnostics block.
@@ -25,7 +25,7 @@ Performant Internal Linking is an internal linking plugin that does the whole jo
 **What it never does**
 
 * It never uses AI or any outside service. The matching is plain text matching on your own server.
-* It never changes a post unless you press Insert or Undo on one link. No automatic linking, no bulk insert, no change on save.
+* It never changes a post unless you press Insert link, Remove link or Undo on one link. No automatic linking, no bulk insert, no change on save.
 * It never runs on visitors' pages: nothing is added to them.
 * It never marks the links it adds. An inserted link is a plain `<a href>`, with no class, no `rel` and no tracking.
 
@@ -44,7 +44,7 @@ A plugin that adds links when a page is shown does not put them in the stored co
 
 = Can I undo a link? =
 
-Yes. Every inserted link has an Undo on the History tab that removes exactly that link, and the post gets a revision where WordPress keeps them. In the block editor an inserted link is an unsaved edit, so the editor's own Undo removes it.
+Yes. Every inserted link has an Undo on the History tab that removes exactly that link, and the post gets a revision where WordPress keeps them. In the block editor an inserted link is an unsaved edit, so the editor's own Undo removes it. A removed link has an Undo too, which puts back exactly that link.
 
 = Do the links stay if I deactivate or delete the plugin? =
 
@@ -113,7 +113,7 @@ Filters:
 Actions:
 
 * `perflinking_link_inserted( int $change_id, int $source_id, int $target_id )`: after a link is inserted.
-* `perflinking_link_removed( int $change_id )`: after a link is undone.
+* `perflinking_link_removed( int $change_id )`: after a link is removed or an inserted link is undone.
 
 == Changelog ==
 
