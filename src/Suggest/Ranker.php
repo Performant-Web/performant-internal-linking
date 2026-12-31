@@ -87,8 +87,7 @@ final class Ranker {
 		}
 		$found = $this->matcher->match( $extracted );
 		$kept  = $this->drop( $found['matches'], $source, $internal );
-		$best  = $this->order( $this->best( $kept, array_keys( $texts ) ) );
-		$best  = array_slice( $best, 0, $this->max() );
+		$best  = $this->order( $this->best( $kept, array_keys( $texts ) ), $this->max() );
 
 		$result['partial']     = $found['partial'];
 		$result['suggestions'] = $this->filter( $this->fields( $best, $texts ), $source->ID );
@@ -231,9 +230,8 @@ final class Ranker {
 	private function candidates( array $ids, int $source_id ): array {
 		global $wpdb;
 		$table = Lifecycle::table( 'posts' );
-		$marks = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		$sql   = "SELECT post_id, in_links, modified FROM {$table} WHERE gone = 0 AND left_out = 0 AND post_id IN ({$marks})";
-		$rows  = $wpdb->get_results( $wpdb->prepare( $sql, $ids ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		$list  = implode( ',', array_map( 'intval', $ids ) ); // Integers only; prepare() is slow with thousands of placeholders.
+		$rows  = $wpdb->get_results( "SELECT post_id, in_links, modified FROM {$table} WHERE gone = 0 AND left_out = 0 AND post_id IN ({$list})", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$this->check_error( $rows );
 		$out = array();
 		foreach ( $rows as $row ) {
@@ -335,20 +333,36 @@ final class Ranker {
 	}
 
 	/**
-	 * Score desc, target in_links asc, target modified desc, target id asc.
+	 * The first $limit of the matches by: score desc, target in_links asc, target modified desc, target id asc.
+	 * Only the first few are wanted, so it keeps a short sorted list rather than sorting every target.
 	 *
-	 * @param list<array<string, mixed>> $best One match per target.
+	 * @param list<array<string, mixed>> $best  One match per target.
+	 * @param int                        $limit How many to keep.
 	 * @return list<array<string, mixed>>
 	 */
-	private function order( array $best ): array {
-		usort(
-			$best,
-			static function ( $a, $b ) {
-				return array( $b['score'], (int) $a['row']['in_links'], $b['row']['modified'], $a['target_id'] )
-					<=> array( $a['score'], (int) $b['row']['in_links'], $a['row']['modified'], $b['target_id'] );
+	private function order( array $best, int $limit ): array {
+		$before = static function ( $a, $b ) {
+			return array( $b['score'], (int) $a['row']['in_links'], $b['row']['modified'], $a['target_id'] )
+				<=> array( $a['score'], (int) $b['row']['in_links'], $a['row']['modified'], $b['target_id'] );
+		};
+		/**
+		 * The best so far, in order.
+		 *
+		 * @var list<array<string, mixed>> $top
+		 */
+		$top = array();
+		foreach ( $best as $hit ) {
+			$at = count( $top );
+			if ( $at >= $limit && $before( $hit, $top[ $at - 1 ] ) >= 0 ) {
+				continue;
 			}
-		);
-		return $best;
+			while ( $at > 0 && $before( $hit, $top[ $at - 1 ] ) < 0 ) {
+				--$at;
+			}
+			array_splice( $top, $at, 0, array( $hit ) );
+			$top = array_slice( $top, 0, $limit );
+		}
+		return $top;
 	}
 
 	/**
