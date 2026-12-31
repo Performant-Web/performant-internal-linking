@@ -351,6 +351,21 @@ When no line applies: `wp_save_post_revision()` is called so the content as it w
 
 *Undo*, `POST /changes/<id>/undo`. Checks: 403 as above; 404 `perflinking_not_found` when the change or its post doesn't exist; 409 `perflinking_already_undone`; 409 `perflinking_cannot_edit`; 409 `perflinking_locked`; then the first `<a>` in the content, read now, whose `href` equals the stored URL and whose content is exactly the stored anchor as text is looked for. Not found: 409 `perflinking_link_not_found`: "This link is no longer in the post as it was added. The post's revisions hold the earlier versions." with a link to them. Found: its two tags are removed and the text stays; the post is saved the same way as an insert (checks 8 and 9, a revision before and after); the change is marked undone; the source is read again; one event-log entry.
 
+*Remove link* (v0.3), `Content\Inserter::remove( $source_id, $target_id )`; the route and screen come later. It unwraps the first `<a>` (by byte offset, content read now) whose `href` is internal and resolves to the target; one call removes one link, even when the source links there several times. Checks, in order, stopping at the first that applies:
+
+| # | Check | Answer |
+|---|---|---|
+| 1 | the source is not a tracked post (no row, or gone), or the target has no row or a gone one; being left out does not block | 404 `perflinking_not_found` |
+| 2 | the plugin must not edit the source | 409 `perflinking_cannot_edit`: "This post is made with a page builder. Remove the link there." |
+| 3 | another user holds the edit lock | 409 `perflinking_locked` (as for Insert) |
+| 4 | no `<a>` in the content resolves to the target | 409 `perflinking_not_linked`: "This post no longer links there."; the source is read again so the counts catch up |
+| 5 | no `</a>` follows the opening tag, or the bytes between the tags are over 255 | 409 `perflinking_cannot_remove`: "This link can't be removed from here. Remove it in the editor." |
+| 6, 7 | Insert's checks 8 and 9 (`perflinking_would_strip`, `perflinking_save_failed`) | as for Insert |
+
+When none applies: a revision of the content as it was; the opening tag and the `</a>` are deleted, every other byte stays; saved with `wp_update_post()`. Then a `removed` change row (`open_tag`: the deleted tag's exact bytes; `pos`: where the words now start; `anchor`: the words; `url`: the `href`; `target_id`); the source is read again; the stored suggestion is left alone; one event-log entry `link_removed`; action `perflinking_link_removed( $change_id )`. Returns `id`, `anchor` and `revision`.
+
+*Undo of a removal* (same `undo()`, branching on the change's `kind`): the checks of Undo, then the content read now must hold exactly the stored words at `pos`, and `pos` must not be inside an `<a>` element; otherwise 409 `perflinking_words_not_found`: "The linked words are no longer where they were. The post's revisions hold the earlier versions." with the same revisions link as `link_not_found`. Found: the opening tag goes back before the words and `</a>` after them, saved as an insert (checks 8 and 9, revisions); the change is marked undone; the source is read again; event-log entry `link_inserted`; action `perflinking_link_inserted`. The content is then byte for byte what it was before the removal.
+
 *History tab.* The changes, newest first, 50 a page: date, the source's title, the anchor, the target's title, and "Added" with an Undo button or "Undone <date>". The table keeps 2,000 changes, oldest dropped. Empty state: "No links added from here yet." Code: `Admin\HistoryTable`, part of `Admin\Screen`. The tab lists changes before any index exists (the changes table is not part of the index). Undo rewrites the cell to "Undone <date>" with no reload; an error shows its message in the cell, with a "Revisions" link on `perflinking_link_not_found`. The button shows only for a user who can edit the source; a deleted post reads "(deleted)".
 
 Out of scope in v0.1: inserting several links in one action (v0.3, §7); inserting from WP-CLI; choosing another anchor; editing posts made with a page builder.
@@ -487,7 +502,7 @@ No transient is used.
 
 One index run or search at a time (`perflinking_busy`); the drain waits while either runs.
 
-- **Hooks for developers** (public API, STANDARDS N7). Filters: `perflinking_capability`; `perflinking_post_types( array $types )` (applied after the setting); `perflinking_max_posts`, `perflinking_max_phrases`, `perflinking_max_link_rows`, `perflinking_max_content_bytes`; `perflinking_max_suggestions`; `perflinking_stop_words( array $words, string $locale )`; `perflinking_can_edit( bool $can, WP_Post $post )` (false keeps the plugin from editing that post); `perflinking_suggestions( array $suggestions, int $post_id )` (may remove or reorder, not add). Actions: `perflinking_link_inserted( int $change_id, int $source_id, int $target_id )`, `perflinking_link_removed( int $change_id )`.
+- **Hooks for developers** (public API, STANDARDS N7). Filters: `perflinking_capability`; `perflinking_post_types( array $types )` (applied after the setting); `perflinking_max_posts`, `perflinking_max_phrases`, `perflinking_max_link_rows`, `perflinking_max_content_bytes`; `perflinking_max_suggestions`; `perflinking_stop_words( array $words, string $locale )`; `perflinking_can_edit( bool $can, WP_Post $post )` (false keeps the plugin from editing that post); `perflinking_suggestions( array $suggestions, int $post_id )` (may remove or reorder, not add). Actions: `perflinking_link_inserted( int $change_id, int $source_id, int $target_id )`, `perflinking_link_removed( int $change_id )`. `perflinking_link_removed` also fires for a "Remove link" (v0.3), with that change's id, and `perflinking_link_inserted` for the Undo of one.
 - **Admin UI.** One submenu, Tools → Internal Linking (STANDARDS N2). In the editors: one sidebar (block editor) or one meta box (classic), on tracked content types only. No dashboard widget, no admin-bar item, no column in the posts list, no notice anywhere.
 - **Component → flows map.**
 
