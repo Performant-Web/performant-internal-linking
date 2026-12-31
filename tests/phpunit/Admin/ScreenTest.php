@@ -262,4 +262,35 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->expectException( 'WPDieException' );
 		$this->target_page( $ids['C'] );
 	}
+
+	public function test_remove_link_action_only_in_links_out(): void {
+		$ids = $this->indexed_fixture();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
+		Screen::menu();
+		$page = function ( array $get ): string {
+			$base = array(
+				'page' => Screen::SLUG,
+				'tab'  => 'links',
+			);
+			$_GET = array_merge( $base, $get );
+			$html = $this->render();
+			$_GET = array();
+			return $html;
+		};
+		$out  = $page( array( 'links_from' => (string) $ids['B'] ) );
+		$this->assertStringContainsString( 'data-perflinking-remove="' . $ids['A'] . '"', $out );
+		$this->assertStringContainsString( 'data-perflinking-remove-source="' . $ids['B'] . '"', $out );
+		$this->assertStringNotContainsString( 'data-perflinking-remove=', $page( array( 'links_to' => (string) $ids['A'] ) ) );
+		$this->assertStringNotContainsString( 'data-perflinking-remove=', $page( array() ) );
+
+		$block = function ( $can, $post ) use ( $ids ) {
+			return $post->ID === $ids['B'] ? false : $can;
+		};
+		add_filter( 'perflinking_can_edit', $block, 10, 2 );
+		$this->assertStringNotContainsString( 'data-perflinking-remove=', $page( array( 'links_from' => (string) $ids['B'] ) ) );
+		remove_filter( 'perflinking_can_edit', $block, 10 );
+	}
 }

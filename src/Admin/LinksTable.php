@@ -7,6 +7,7 @@
 
 namespace Performant\InternalLinking\Admin;
 
+use Performant\InternalLinking\Content\Inserter;
 use WP_List_Table;
 
 /**
@@ -242,6 +243,9 @@ final class LinksTable extends WP_List_Table {
 		if ( $view ) {
 			$actions['view'] = '<a href="' . esc_url( $view ) . '">' . esc_html__( 'View', 'performant-internal-linking' ) . '</a>';
 		}
+		if ( $this->may_remove() ) {
+			$actions['remove'] = '<button type="button" class="button-link" data-perflinking-remove="' . $id . '" data-perflinking-remove-source="' . (int) $this->args['links_from'] . '">' . esc_html__( 'Remove link', 'performant-internal-linking' ) . '</button>';
+		}
 		$find            = $this->url(
 			array(
 				'target' => $id,
@@ -251,6 +255,14 @@ final class LinksTable extends WP_List_Table {
 		$actions['find'] = '<a href="' . esc_url( $find ) . '">' . esc_html__( 'Find posts that could link here', 'performant-internal-linking' ) . '</a>';
 		$text            = $edit ? '<a class="row-title" href="' . esc_url( $edit ) . '">' . esc_html( $title ) . '</a>' : esc_html( $title );
 		return '<strong>' . $text . '</strong>' . $this->row_actions( $actions );
+	}
+
+	/**
+	 * Whether the rows offer "Remove link": only in "Links out", for a user who may edit the source (SPEC §8 F4).
+	 */
+	private function may_remove(): bool {
+		$source = $this->args['links_from'] ? get_post( $this->args['links_from'] ) : null;
+		return $source && current_user_can( 'edit_post', $source->ID ) && Inserter::can_edit( $source );
 	}
 
 	/**

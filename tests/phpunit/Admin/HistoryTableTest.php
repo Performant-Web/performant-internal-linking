@@ -69,8 +69,22 @@ class HistoryTableTest extends WP_UnitTestCase {
 		return array();
 	}
 
-	public function test_empty_state_before_any_index(): void {
-		$this->assertStringContainsString( 'No links added from here yet.', $this->render() );
+	public function test_removed_line_and_empty_state(): void {
+		$this->assertStringContainsString( 'No links added or removed from here yet.', $this->render() );
+
+		$this->changes( 1 );
+		global $wpdb;
+		$table = Lifecycle::table( 'changes' );
+		$wpdb->query( "UPDATE {$table} SET kind = 'removed'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$html = $this->render();
+		$this->assertStringContainsString( 'Removed', $html );
+		$this->assertStringNotContainsString( '>Added', $html );
+		$this->assertStringContainsString( 'data-perflinking-history-undo=', $html );
+
+		$wpdb->query( "UPDATE {$table} SET undone = '2026-01-02 00:00:00'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$html = $this->render();
+		$this->assertMatchesRegularExpression( '/Undone \S+/', $html );
+		$this->assertStringNotContainsString( 'data-perflinking-history-undo', $html );
 	}
 
 	public function test_an_insert_shows_one_row_and_undo_marks_it(): void {

@@ -99,7 +99,7 @@ final class HistoryTable extends WP_List_Table {
 	 * The empty state.
 	 */
 	public function no_items(): void {
-		esc_html_e( 'No links added from here yet.', 'performant-internal-linking' );
+		esc_html_e( 'No links added or removed from here yet.', 'performant-internal-linking' );
 	}
 
 	/**
@@ -174,7 +174,7 @@ final class HistoryTable extends WP_List_Table {
 	}
 
 	/**
-	 * Status column: "Added" with Undo (when the user can edit the source), or "Undone <date>".
+	 * Status column: "Added" or "Removed" with Undo (when the user can edit the source), or "Undone <date>".
 	 *
 	 * @param array<string,mixed> $item Row.
 	 */
@@ -183,7 +183,7 @@ final class HistoryTable extends WP_List_Table {
 			/* translators: %s: date and time. */
 			return esc_html( sprintf( __( 'Undone %s', 'performant-internal-linking' ), $this->date( (string) $item['undone'] ) ) );
 		}
-		$html = '<span data-perflinking-history-status="' . (int) $item['id'] . '">' . esc_html__( 'Added', 'performant-internal-linking' );
+		$html = '<span data-perflinking-history-status="' . (int) $item['id'] . '">' . ( 'removed' === ( $item['kind'] ?? 'added' ) ? esc_html__( 'Removed', 'performant-internal-linking' ) : esc_html__( 'Added', 'performant-internal-linking' ) );
 		if ( current_user_can( 'edit_post', (int) $item['source_id'] ) ) {
 			$html .= ' <button type="button" class="button-link" data-perflinking-history-undo="' . (int) $item['id'] . '">' . esc_html__( 'Undo', 'performant-internal-linking' ) . '</button>';
 		}

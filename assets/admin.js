@@ -208,6 +208,58 @@
 		} );
 	}
 
+	// Shows a route's message in a box inside `holder`, with a Revisions link when the route gives one.
+	const showError = function ( holder, error ) {
+		let box = holder.querySelector( '[data-perflinking-line-error]' );
+		if ( ! box ) {
+			box = document.createElement( 'div' );
+			box.setAttribute( 'data-perflinking-line-error', '' );
+			box.setAttribute( 'role', 'alert' );
+			holder.appendChild( box );
+		}
+		box.textContent = ( error && error.message ) || __( 'The request failed.', 'performant-internal-linking' );
+		if ( error && error.data && error.data.revisions ) {
+			const link = document.createElement( 'a' );
+			link.href = error.data.revisions;
+			link.textContent = ' ' + __( 'Revisions', 'performant-internal-linking' );
+			box.appendChild( link );
+		}
+	};
+
+	// The Links tab (SPEC §8 F4): "Remove link" in "Links out", and its Undo, rewrite the row's actions.
+	const links = document.querySelector( '.wp-list-table' );
+	if ( links ) {
+		links.addEventListener( 'click', function ( event ) {
+			const button = event.target.closest( '[data-perflinking-remove]' );
+			if ( ! button ) {
+				return;
+			}
+			const holder = button.closest( '.row-actions' );
+			button.disabled = true;
+			apiFetch( { path: base + '/links/remove', method: 'POST', data: { source_id: parseInt( button.getAttribute( 'data-perflinking-remove-source' ), 10 ), target_id: parseInt( button.getAttribute( 'data-perflinking-remove' ), 10 ) } } ).then( function ( answer ) {
+				const undo = document.createElement( 'button' );
+				undo.type = 'button';
+				undo.className = 'button-link';
+				undo.textContent = __( 'Undo', 'performant-internal-linking' );
+				holder.className = 'row-actions visible';
+				holder.textContent = sprintf( /* translators: %s: the words that were linked. */ __( 'Link removed: “%s”.', 'performant-internal-linking' ), answer.anchor ) + ' ';
+				holder.appendChild( undo );
+				undo.addEventListener( 'click', function () {
+					undo.disabled = true;
+					apiFetch( { path: base + '/changes/' + answer.id + '/undo', method: 'POST' } ).then( function () {
+						holder.textContent = __( 'Link put back.', 'performant-internal-linking' );
+					}, function ( error ) {
+						undo.disabled = false;
+						showError( holder, error );
+					} );
+				} );
+			}, function ( error ) {
+				button.disabled = false;
+				showError( holder, error );
+			} );
+		} );
+	}
+
 	// The History tab (SPEC §8 F5): Undo rewrites the cell, no reload.
 	const history = document.querySelector( '[data-perflinking-history]' );
 	if ( history ) {
@@ -222,20 +274,7 @@
 				cell.textContent = sprintf( /* translators: %s: date and time. */ __( 'Undone %s', 'performant-internal-linking' ), new Date().toLocaleString() );
 			}, function ( error ) {
 				button.disabled = false;
-				let box = cell.querySelector( '[data-perflinking-line-error]' );
-				if ( ! box ) {
-					box = document.createElement( 'div' );
-					box.setAttribute( 'data-perflinking-line-error', '' );
-					box.setAttribute( 'role', 'alert' );
-					cell.appendChild( box );
-				}
-				box.textContent = ( error && error.message ) || __( 'The request failed.', 'performant-internal-linking' );
-				if ( error && error.data && error.data.revisions ) {
-					const link = document.createElement( 'a' );
-					link.href = error.data.revisions;
-					link.textContent = ' ' + __( 'Revisions', 'performant-internal-linking' );
-					box.appendChild( link );
-				}
+				showError( cell, error );
 			} );
 		} );
 	}
