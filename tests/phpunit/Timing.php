@@ -58,16 +58,14 @@ final class Timing {
 			$test->markTestSkipped( self::SKIP_REASON );
 		}
 		list( $median, $times ) = self::median_ms( $call );
+
+		$all = implode( ', ', array_map( fn( $t ) => number_format( $t, 1 ), $times ) );
+		// STDERR, not STDOUT: phpunit.xml.dist is strict about output during tests. Not a file write.
+		fwrite( STDERR, sprintf( "perflinking timing: %s: median %.1f ms over 5 runs (%s ms); budget %s ms\n", $label, $median, $all, $budget_ms ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 		$test->assertLessThan(
 			$budget_ms,
 			$median,
-			sprintf(
-				'%s: median %.1f ms over 5 runs (%s ms); budget %s ms',
-				$label,
-				$median,
-				implode( ', ', array_map( fn( $t ) => number_format( $t, 1 ), $times ) ),
-				$budget_ms
-			)
+			sprintf( '%s: median %.1f ms over 5 runs (%s ms); budget %s ms', $label, $median, $all, $budget_ms )
 		);
 	}
 }
