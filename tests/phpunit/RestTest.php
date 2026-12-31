@@ -801,6 +801,160 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 'perflinking_already_linked', $second->get_data()['code'] );
 	}
 
+	private static function line( int $source_id, string $anchor ): array {
+		return array(
+			'source_id' => $source_id,
+			'anchor'    => $anchor,
+		);
+	}
+
+	private function batch( int $target_id, array $lines ) {
+		$request = new WP_REST_Request( 'POST', '/performant-linking/v1/links/batch' );
+		$request->set_header( 'content-type', 'application/json' );
+		$request->set_body(
+			wp_json_encode(
+				array(
+					'target_id' => $target_id,
+					'lines'     => $lines,
+				)
+			)
+		);
+		return rest_get_server()->dispatch( $request );
+	}
+
+	private function raw( int $id ): string {
+		clean_post_cache( $id );
+		return (string) get_post_field( 'post_content', $id, 'raw' );
+	}
+
+	/**
+	 * The fixture, indexed, plus a published post holding "compost heap".
+	 *
+	 * @return array<string,int>
+	 */
+	private function indexed_with_notes(): array {
+		$ids      = $this->indexed();
+		$ids['N'] = self::factory()->post->create(
+			array(
+				'post_title'   => 'Compost notes',
+				'post_status'  => 'publish',
+				'post_content' => "<!-- wp:paragraph -->\n<p>Turn the compost heap weekly.</p>\n<!-- /wp:paragraph -->",
+			)
+		);
+		Drain::run();
+		return $ids;
+	}
+
+	public function test_batch_inserts_each_line_with_its_own_change(): void {
+		$ids      = $this->indexed_with_notes();
+		$e_before = $this->raw( $ids['E'] );
+		$response = $this->batch(
+			$ids['C'],
+			array(
+				self::line( $ids['E'], 'compost heap' ),
+				self::line( $ids['N'], 'compost heap' ),
+			)
+		);
+		$this->assertSame( 200, $response->get_status() );
+		$results = $response->get_data()['results'];
+		$this->assertSame( array( $ids['E'], $ids['N'] ), wp_list_pluck( $results, 'source_id' ) );
+		$this->assertSame( array( 201, 201 ), wp_list_pluck( $results, 'status' ) );
+		$this->assertNotSame( $results[0]['id'], $results[1]['id'] );
+		$this->assertSame( $results[0]['id'], (int) Changes::get( (int) $results[0]['id'] )['id'] );
+		$this->assertSame( $ids['E'], (int) Changes::get( (int) $results[0]['id'] )['source_id'] );
+		$this->assertSame( $ids['N'], (int) Changes::get( (int) $results[1]['id'] )['source_id'] );
+
+		$undo = $this->call( 'POST', '/changes/' . $results[0]['id'] . '/undo' );
+		$this->assertSame( 200, $undo->get_status() );
+		$this->assertSame( $e_before, $this->raw( $ids['E'] ) );
+		$this->assertStringContainsString( get_permalink( $ids['C'] ), $this->raw( $ids['N'] ) );
+	}
+
+	public function test_batch_failing_line_does_not_stop_others(): void {
+		$ids      = $this->indexed_with_notes();
+		$e_before = $this->raw( $ids['E'] );
+		$results  = $this->batch(
+			$ids['C'],
+			array(
+				self::line( $ids['E'], 'compost bin' ),
+				self::line( $ids['N'], 'compost heap' ),
+			)
+		)->get_data()['results'];
+		$this->assertSame( 409, $results[0]['status'] );
+		$this->assertSame( 'perflinking_text_changed', $results[0]['code'] );
+		$this->assertSame( 201, $results[1]['status'] );
+		$this->assertSame( $e_before, $this->raw( $ids['E'] ) );
+	}
+
+	public function test_batch_caps_and_permissions(): void {
+		$ids      = $this->indexed_with_notes();
+		$e_before = $this->raw( $ids['E'] );
+		$line     = self::line( $ids['E'], 'compost heap' );
+		$many     = array();
+		for ( $i = 1; $i <= 21; $i++ ) {
+			$many[] = self::line( $i, 'compost heap' );
+		}
+		foreach ( array( $many, array(), array( $line, $line ) ) as $lines ) {
+			$response = $this->batch( $ids['C'], $lines );
+			$this->assertSame( 400, $response->get_status() );
+			$this->assertSame( 'rest_invalid_param', $response->get_data()['code'] );
+			$this->assertArrayHasKey( 'lines', $response->get_data()['data']['params'] );
+		}
+		$this->assertSame( $e_before, $this->raw( $ids['E'] ) );
+
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->batch( $ids['C'], array( $line ) )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->batch( $ids['C'], array( $line ) )->get_status() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		add_filter(
+			'perflinking_capability',
+			static function () {
+				return 'read';
+			}
+		);
+		wp_update_post(
+			array(
+				'ID'          => $ids['E'],
+				'post_author' => 1,
+			)
+		);
+		$e_before = $this->raw( $ids['E'] );
+		wp_update_post(
+			array(
+				'ID'          => $ids['N'],
+				'post_author' => get_current_user_id(),
+			)
+		);
+		$results = $this->batch( $ids['C'], array( $line, self::line( $ids['N'], 'compost heap' ) ) )->get_data()['results'];
+		$this->assertSame( 403, $results[0]['status'] );
+		$this->assertSame( 'rest_forbidden', $results[0]['code'] );
+		$this->assertSame( 201, $results[1]['status'] );
+		$this->assertSame( $e_before, $this->raw( $ids['E'] ) );
+	}
+
+	public function test_batch_stops_starting_lines_after_20_seconds(): void {
+		$ids      = $this->indexed_with_notes();
+		$n_before = $this->raw( $ids['N'] );
+		\Performant\InternalLinking\Rest\Links::$clock_skew = 20.0;
+		try {
+			$results = $this->batch(
+				$ids['C'],
+				array(
+					self::line( $ids['E'], 'compost heap' ),
+					self::line( $ids['N'], 'compost heap' ),
+				)
+			)->get_data()['results'];
+		} finally {
+			\Performant\InternalLinking\Rest\Links::$clock_skew = 0.0;
+		}
+		$this->assertSame( 201, $results[0]['status'] );
+		$this->assertSame( 0, $results[1]['status'] );
+		$this->assertSame( 'perflinking_not_started', $results[1]['code'] );
+		$this->assertSame( $n_before, $this->raw( $ids['N'] ) );
+	}
+
 	private function remove_link( int $source_id, int $target_id ) {
 		$request = new WP_REST_Request( 'POST', '/performant-linking/v1/links/remove' );
 		$request->set_body_params(

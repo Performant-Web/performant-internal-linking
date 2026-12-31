@@ -12,6 +12,7 @@ use Performant\InternalLinking\Content\Inserter;
 use Performant\InternalLinking\Index\Posts;
 use Performant\InternalLinking\Rest\Dismiss;
 use Performant\InternalLinking\Rest\Jobs;
+use Performant\InternalLinking\Rest\Links;
 use Performant\InternalLinking\Rest\Settings;
 use Performant\InternalLinking\Rest\Suggestions;
 
@@ -99,6 +100,22 @@ final class Rest {
 						'validate_callback' => static function ( $value ) {
 							return is_string( $value ) && strlen( $value ) >= 1 && strlen( $value ) <= 255;
 						},
+					),
+				),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/links/batch',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( Links::class, 'insert_batch' ),
+				'permission_callback' => array( self::class, 'can' ),
+				'args'                => array(
+					'target_id' => self::id_arg(),
+					'lines'     => array(
+						'required'          => true,
+						'validate_callback' => array( Links::class, 'valid_lines' ),
 					),
 				),
 			)

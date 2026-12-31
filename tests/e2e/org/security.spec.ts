@@ -16,6 +16,7 @@ const REST: string[] = [
 	'/performant-linking/v1/jobs/cancel',
 	'/performant-linking/v1/links', // POST, #106
 	'/performant-linking/v1/links/remove', // POST, #192
+	'/performant-linking/v1/links/batch', // POST, #207
 	'/performant-linking/v1/post-settings',
 	'/performant-linking/v1/scan',
 	'/performant-linking/v1/settings',
@@ -34,6 +35,7 @@ const ROUTES: [ string, string ][] = [
 	[ 'POST', '/performant-linking/v1/post-settings' ],
 	[ 'POST', '/performant-linking/v1/links' ],
 	[ 'POST', '/performant-linking/v1/links/remove' ],
+	[ 'POST', '/performant-linking/v1/links/batch' ],
 	[ 'POST', '/performant-linking/v1/changes/1/undo' ],
 	[ 'POST', '/performant-linking/v1/suggestions' ],
 	[ 'GET', '/performant-linking/v1/suggestions' ],
@@ -66,7 +68,7 @@ test.describe( 'Org pain suite: our entry points', () => {
 	for ( const [ method, route ] of ROUTES ) {
 		test( `${ method } ${ route } refuses an anonymous visitor`, async ( { browser, baseURL } ) => {
 			const visitor = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
-			const response = await visitor.request.fetch( `${ baseURL }/?rest_route=${ route }`, { method, data: { post_id: 1, source_id: 1, target_id: 2, anchor: 'a link', blocks: [ { id: 'b1', content: 'text' } ] } } );
+			const response = await visitor.request.fetch( `${ baseURL }/?rest_route=${ route }`, { method, data: { post_id: 1, source_id: 1, target_id: 2, anchor: 'a link', blocks: [ { id: 'b1', content: 'text' } ], lines: [ { source_id: 1, anchor: 'a link' } ] } } );
 			expect( response.status() ).toBe( 401 );
 			await visitor.close();
 		} );
