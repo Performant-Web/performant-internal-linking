@@ -2,7 +2,6 @@
 /**
  * The status header and the counts behind it.
  *
-* TEMPORARY PROOF (#195): license_key
  * @package Performant\InternalLinking
  */
 
