@@ -497,6 +497,7 @@ No transient is used.
 | `DELETE /dismiss` (`source_id`) | editor of the source | clears the source's dismissals; answers with 0 | 404 |
 | `POST /scan` (`target_id`) | admin | starts the F5 search; 202 | 404; 409 `perflinking_no_index`; 409 `perflinking_nothing_to_match`; 409 `perflinking_busy` (checked in that order) |
 | `POST /links` (`source_id`, `target_id`, `anchor`) | admin who is also editor of the source | F5 insert; 201 | the F5 table |
+| `POST /links/remove` (`source_id`, `target_id`) | admin who is also editor of the source | v0.3 Remove link; 201 with `id`, `anchor`, `revision` | 409 `perflinking_no_index`, then the Remove link table |
 | `POST /changes/<id>/undo` | admin who is also editor of the source | F5 undo; 200 | the F5 list |
 | `POST /settings` | admin | the Settings tab and "Keep data" | 400 with the field |
 
