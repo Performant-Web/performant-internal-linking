@@ -18,14 +18,14 @@ Performant Internal Linking is an internal linking plugin that does the whole jo
 
 * **Suggestions while you write.** In the block editor, a sidebar lists posts to link to, and one press on Insert adds the link. In the classic editor you get the same internal link suggestions with the link to copy.
 * **A Links report.** See how many links each post has in and out, find orphan pages, and list the posts with "No links out". Remove one link from the report, with Undo. It is the quickest way to link old posts to new posts.
-* **Posts that could link here.** For any post, "Find posts that could link here" lists posts that mention it. Insert one link at a time, and Undo it from the History tab.
+* **Posts that could link here.** For any post, "Find posts that could link here" lists posts that mention it. Insert one link, or tick several and insert them at once, each with its own Undo (also in the History tab).
 * **Your own rules.** Set keywords for a post, choose "Leave this post out", list ignored phrases and set a link limit per post.
 * **For support and scripts.** WP-CLI commands and a Copy diagnostics block.
 
 **What it never does**
 
 * It never uses AI or any outside service. The matching is plain text matching on your own server.
-* It never changes a post unless you press Insert link, Remove link or Undo on one link. No automatic linking, no bulk insert, no change on save.
+* It never changes a post unless you press a button for the links you see listed: Insert link, Insert ticked links (each link with its own Undo), Remove link or Undo. No change on save, on a schedule or while indexing.
 * It never runs on visitors' pages: nothing is added to them.
 * It never marks the links it adds. An inserted link is a plain `<a href>`, with no class, no `rel` and no tracking.
 
@@ -118,6 +118,7 @@ Actions:
 == Changelog ==
 
 = 0.1.0 =
+* Admin: tick several results on a post's page and press Insert ticked links; each link has its own Undo.
 * Fix: a link to a post of a type registered with rewrite off (`?type=slug`) counts for that post, not the home page.
 * Admin: each suggestion's line names its number: "Links in" in the block editor, "Score" on the target page.
 * Fix: the target page's search says "Reading posts…" until it has counted its posts, not "0 of 0".
