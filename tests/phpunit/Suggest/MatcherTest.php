@@ -166,6 +166,14 @@ class MatcherTest extends WP_UnitTestCase {
 		$this->assertSame( array( $a ), array_column( $r['matches'], 'target_id' ) );
 	}
 
+	public function test_a_phrase_that_occurs_again_is_reported_once_at_its_first_place(): void {
+		$a         = $this->add( 'Other One', array( 'compost' ) );
+		$b         = $this->add( 'Pruning Roses', array() );
+		list( $r ) = $this->match_html( 'compost first, pruning roses next, then compost and pruning roses again' );
+		$this->assertSame( array( $a, $b ), array_column( $r['matches'], 'target_id' ) );
+		$this->assertSame( array( 3, 18 ), array_column( $r['matches'], 'start' ) );
+	}
+
 	/**
 	 * A text of n distinct terms.
 	 *

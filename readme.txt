@@ -118,6 +118,7 @@ Actions:
 == Changelog ==
 
 = 0.1.0 =
+* Fix: suggestions for a very long post stay fast when many posts share common words (under 500 ms on the 20,000-post fixture).
 * Admin: tick several results on a post's page and press Insert ticked links; each link has its own Undo.
 * Fix: a link to a post of a type registered with rewrite off (`?type=slug`) counts for that post, not the home page.
 * Admin: each suggestion's line names its number: "Links in" in the block editor, "Score" on the target page.

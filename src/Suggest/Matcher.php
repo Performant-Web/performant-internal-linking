@@ -161,31 +161,57 @@ final class Matcher {
 	/**
 	 * The matches in one segment.
 	 *
-	 * @param array<string, mixed>                      $unit A segment.
-	 * @param array<string, list<array<string, mixed>>> $rows Phrase rows by key hash.
+	 * A phrase whose score does not depend on where it is found is reported once, at its first place in
+	 * the text, and leaves $rows: the Ranker keeps only the earliest of equal scores for a target, and
+	 * a common word would otherwise match once per occurrence per phrase (SPEC §6 4, §10).
+	 *
+	 * @param array<string, mixed>                            $unit A segment.
+	 * @param array<string, array<int, array<string, mixed>>> $rows Phrase rows by key hash; found phrases are removed.
 	 * @return list<array<string, mixed>>
 	 */
-	private function scan( array $unit, array $rows ): array {
+	private function scan( array $unit, array &$rows ): array {
 		$segment = $unit['segment'];
 		$terms   = array_column( $segment, 'term' );
 		$found   = array();
 		foreach ( $terms as $i => $term ) {
-			foreach ( $rows[ md5( $term ) ] ?? array() as $row ) {
+			$single = md5( $term );
+			foreach ( $rows[ $single ] ?? array() as $k => $row ) {
 				if ( 1 === (int) $row['terms'] && $row['phrase'] === $term ) {
-					$found[] = $this->make( $unit, $row, $i, $i, $row['phrase'], (int) Phrases::SCORES[ $row['source'] ] );
+					$hit     = $this->make( $unit, $row, $i, $i, $row['phrase'], (int) Phrases::SCORES[ $row['source'] ] );
+					$found[] = $hit;
+					$this->settle( $rows, $single, $k, $hit );
 				}
 			}
 			if ( ! isset( $terms[ $i + 1 ] ) ) {
 				continue;
 			}
-			foreach ( $rows[ md5( $term . ' ' . $terms[ $i + 1 ] ) ] ?? array() as $row ) {
-				$hit = $this->pair_hit( $terms, $i, $row );
-				if ( $hit ) {
-					$found[] = $this->make( $unit, $row, $hit[0], $hit[1], implode( ' ', array_slice( $terms, $hit[0], $hit[1] - $hit[0] + 1 ) ), $hit[2] );
+			$pair = md5( $term . ' ' . $terms[ $i + 1 ] );
+			foreach ( $rows[ $pair ] ?? array() as $k => $row ) {
+				$span = $this->pair_hit( $terms, $i, $row );
+				if ( $span ) {
+					$hit     = $this->make( $unit, $row, $span[0], $span[1], implode( ' ', array_slice( $terms, $span[0], $span[1] - $span[0] + 1 ) ), $span[2] );
+					$found[] = $hit;
+					if ( 'title' !== $row['source'] || (int) $row['terms'] < 4 ) {
+						$this->settle( $rows, $pair, $k, $hit );
+					}
 				}
 			}
 		}
 		return $this->finish( $found );
+	}
+
+	/**
+	 * Stops looking for a phrase row once it has a match that finish() keeps.
+	 *
+	 * @param array<string, array<int, array<string, mixed>>> $rows  Phrase rows by key hash.
+	 * @param string                                          $hash  The row's key hash.
+	 * @param int                                             $index The row's place in its list.
+	 * @param array<string, mixed>                            $found Its match.
+	 */
+	private function settle( array &$rows, string $hash, int $index, array $found ): void {
+		if ( mb_strlen( $found['anchor'] ) <= self::MAX_ANCHOR ) {
+			unset( $rows[ $hash ][ $index ] );
+		}
 	}
 
 	/**
