@@ -450,7 +450,7 @@ Indexes: (`key_hash`), (`post_id`).
 
 `{prefix}perflinking_suggestions` (the stored results of F5 searches), cap 5,000 rows, 50 per target, 7 days; at the cap the oldest target's results are dropped: `id` BIGINT UNSIGNED primary key; `target_id`, `source_id` BIGINT UNSIGNED, unique together; `source` VARCHAR(8) (the phrase source); `score` TINYINT UNSIGNED; `anchor` VARCHAR(255); `before`, `after` VARCHAR(255); `created` DATETIME. Indexes: (`target_id`, `score`), (`created`).
 
-`{prefix}perflinking_changes`, cap 2,000 rows, oldest dropped: `id` BIGINT UNSIGNED primary key; `source_id`, `target_id` BIGINT UNSIGNED; `anchor` VARCHAR(255); `url` TEXT (the `href` as inserted); `created` DATETIME; `undone` DATETIME, null. Indexes: (`created`), (`source_id`). No user is stored.
+`{prefix}perflinking_changes`, cap 2,000 rows, oldest dropped: `id` BIGINT UNSIGNED primary key; `source_id`, `target_id` BIGINT UNSIGNED; `anchor` VARCHAR(255); `url` TEXT (the `href` as inserted); `created` DATETIME; `undone` DATETIME, null; `kind` VARCHAR(8), `'added'` (an insert) or `'removed'` (a "Remove link", v0.3; `'added'` for existing rows after the version 2 step); `open_tag` TEXT, null: for `removed`, the exact bytes of the removed `<a>` opening tag; `pos` INT UNSIGNED, null: for `removed`, the byte offset in the content, after the removal, where the link's words start. For `removed`, `anchor` holds the bytes between the tags (255 at most), `url` the removed `href`, `target_id` the post it resolved to. Indexes: (`created`), (`source_id`). The cap counts both kinds. No user is stored.
 
 | Setting / stored data | Where stored | Default | Removed on uninstall? |
 | --- | --- | --- | --- |

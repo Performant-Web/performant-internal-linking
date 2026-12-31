@@ -62,7 +62,7 @@ class LifecycleTest extends WP_UnitTestCase {
 			array( 'id', 'target_id', 'source_id', 'source', 'score', 'anchor', 'before', 'after', 'created' ),
 			$this->columns( Lifecycle::table( 'suggestions' ) )
 		);
-		$this->assertSame( array( 'id', 'source_id', 'target_id', 'anchor', 'url', 'created', 'undone' ), $this->columns( Lifecycle::table( 'changes' ) ) );
+		$this->assertSame( array( 'id', 'source_id', 'target_id', 'anchor', 'url', 'created', 'undone', 'kind', 'open_tag', 'pos' ), $this->columns( Lifecycle::table( 'changes' ) ) );
 
 		$this->assertEqualsCanonicalizing(
 			array( 'PRIMARY' => 'post_id', 'queued_modified' => 'queued,modified', 'gone' => 'gone', 'state' => 'state', 'post_type' => 'post_type', 'in_links_modified' => 'in_links,modified', 'out_internal' => 'out_internal', 'words' => 'words', 'left_out' => 'left_out' ), // phpcs:ignore
@@ -73,7 +73,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertEqualsCanonicalizing( array( 'PRIMARY' => 'id', 'target_source' => 'target_id,source_id', 'target_score' => 'target_id,score', 'created' => 'created' ), $this->indexes( Lifecycle::table( 'suggestions' ) ) ); // phpcs:ignore
 		$this->assertEqualsCanonicalizing( array( 'PRIMARY' => 'id', 'created' => 'created', 'source_id' => 'source_id' ), $this->indexes( Lifecycle::table( 'changes' ) ) ); // phpcs:ignore
 
-		$this->assertSame( 1, (int) get_option( Lifecycle::VERSION_OPTION ) );
+		$this->assertSame( 2, (int) get_option( Lifecycle::VERSION_OPTION ) );
 		$this->assertArrayHasKey( Lifecycle::VERSION_OPTION, wp_load_alloptions( true ) );
 	}
 
@@ -92,7 +92,29 @@ class LifecycleTest extends WP_UnitTestCase {
 
 		$this->assertTrue( Lifecycle::ensure() );
 		$this->assertArrayNotHasKey( 'table_error', State::get() );
-		$this->assertSame( 1, (int) get_option( Lifecycle::VERSION_OPTION ) );
+		$this->assertSame( 2, (int) get_option( Lifecycle::VERSION_OPTION ) );
+	}
+
+	public function test_version_2_adds_the_change_kind_columns() {
+		global $wpdb;
+		$table = Lifecycle::table( 'changes' );
+		// The version 1 table, as an install before this change left it, with one row.
+		$wpdb->query( "DROP TABLE IF EXISTS `{$table}`" ); // phpcs:ignore WordPress.DB
+		$wpdb->query( "CREATE TABLE `{$table}` (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, source_id BIGINT UNSIGNED NOT NULL, target_id BIGINT UNSIGNED NOT NULL, anchor VARCHAR(255) NOT NULL, url TEXT NOT NULL, created DATETIME NOT NULL, undone DATETIME NULL, PRIMARY KEY (id), KEY created (created), KEY source_id (source_id))" ); // phpcs:ignore WordPress.DB
+		$wpdb->query( "INSERT INTO `{$table}` (source_id, target_id, anchor, url, created) VALUES (1, 2, 'a', 'u', '2026-01-01 00:00:00')" ); // phpcs:ignore WordPress.DB
+		update_option( Lifecycle::VERSION_OPTION, 1, true );
+
+		Lifecycle::maybe_upgrade();
+
+		$this->assertSame(
+			array( 'id', 'source_id', 'target_id', 'anchor', 'url', 'created', 'undone', 'kind', 'open_tag', 'pos' ),
+			$this->columns( $table )
+		);
+		$row = $wpdb->get_row( "SELECT kind, open_tag, pos FROM `{$table}`", ARRAY_A ); // phpcs:ignore WordPress.DB
+		$this->assertSame( 'added', $row['kind'] );
+		$this->assertNull( $row['open_tag'] );
+		$this->assertNull( $row['pos'] );
+		$this->assertSame( 2, (int) get_option( Lifecycle::VERSION_OPTION ) );
 	}
 
 	public function test_ensure_makes_no_query_when_installed() {
@@ -114,6 +136,6 @@ class LifecycleTest extends WP_UnitTestCase {
 		update_site_option( Lifecycle::CLEANED_OPTION, 1 );
 		Lifecycle::activate( false );
 		$this->assertFalse( get_site_option( Lifecycle::CLEANED_OPTION ) );
-		$this->assertSame( 1, (int) get_option( Lifecycle::VERSION_OPTION ) );
+		$this->assertSame( 2, (int) get_option( Lifecycle::VERSION_OPTION ) );
 	}
 }

@@ -14,18 +14,26 @@ use Performant\InternalLinking\Lifecycle;
  */
 final class Changes {
 
-	const CAP = 2000;
+	const CAP   = 2000;
+	const KINDS = array( 'added', 'removed' );
 
 	/**
-	 * Records an inserted link.
+	 * Records an inserted or removed link.
 	 *
-	 * @param int    $source_id The post that was changed.
-	 * @param int    $target_id The post linked to.
-	 * @param string $anchor    The linked text.
-	 * @param string $url       The href as written in the content.
+	 * @param int         $source_id The post that was changed.
+	 * @param int         $target_id The post linked to.
+	 * @param string      $anchor    The linked text.
+	 * @param string      $url       The href as written in the content.
+	 * @param string      $kind      'added' (an insert) or 'removed' (a "Remove link").
+	 * @param string|null $open_tag  For 'removed': the exact bytes of the removed opening tag.
+	 * @param int|null    $pos       For 'removed': the byte offset where the link's words start after the removal.
 	 * @return int The change's id, 0 when it could not be stored.
+	 * @throws \InvalidArgumentException When $kind is not one of KINDS.
 	 */
-	public static function add( int $source_id, int $target_id, string $anchor, string $url ): int {
+	public static function add( int $source_id, int $target_id, string $anchor, string $url, string $kind = 'added', ?string $open_tag = null, ?int $pos = null ): int {
+		if ( ! in_array( $kind, self::KINDS, true ) ) {
+			throw new \InvalidArgumentException( 'Unknown change kind.' );
+		}
 		global $wpdb;
 		$table = Lifecycle::table( 'changes' );
 		$ok    = $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -36,8 +44,11 @@ final class Changes {
 				'anchor'    => $anchor,
 				'url'       => $url,
 				'created'   => gmdate( 'Y-m-d H:i:s' ),
+				'kind'      => $kind,
+				'open_tag'  => $open_tag,
+				'pos'       => $pos,
 			),
-			array( '%d', '%d', '%s', '%s', '%s' )
+			array( '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%d' )
 		);
 		if ( ! $ok ) {
 			return 0;
