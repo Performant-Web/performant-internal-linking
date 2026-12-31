@@ -105,6 +105,19 @@ final class Rest {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/links/remove',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( self::class, 'remove_link' ),
+				'permission_callback' => array( self::class, 'can_insert' ),
+				'args'                => array(
+					'source_id' => self::id_arg(),
+					'target_id' => self::id_arg(),
+				),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/changes/(?P<id>\\d+)/undo',
 			array(
 				'methods'             => 'POST',
@@ -243,6 +256,21 @@ final class Rest {
 	 */
 	public static function insert_link( $request ) {
 		$result = Inserter::insert( (int) $request['source_id'], (int) $request['target_id'], (string) $request['anchor'] );
+		return is_wp_error( $result ) ? $result : new \WP_REST_Response( $result, 201 );
+	}
+
+	/**
+	 * POST /links/remove: unwraps one link from the source's content (SPEC §8 F5, Remove link). The index must
+	 * exist first, as the rows that check the post are built by it.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function remove_link( $request ) {
+		if ( '1' !== (string) get_option( 'perflinking_built' ) ) {
+			return new \WP_Error( 'perflinking_no_index', __( 'Build the index first.', 'performant-internal-linking' ), array( 'status' => 409 ) );
+		}
+		$result = Inserter::remove( (int) $request['source_id'], (int) $request['target_id'] );
 		return is_wp_error( $result ) ? $result : new \WP_REST_Response( $result, 201 );
 	}
 

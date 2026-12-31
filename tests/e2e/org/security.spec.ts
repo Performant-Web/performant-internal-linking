@@ -15,6 +15,7 @@ const REST: string[] = [
 	'/performant-linking/v1/index',
 	'/performant-linking/v1/jobs/cancel',
 	'/performant-linking/v1/links', // POST, #106
+	'/performant-linking/v1/links/remove', // POST, #192
 	'/performant-linking/v1/post-settings',
 	'/performant-linking/v1/scan',
 	'/performant-linking/v1/settings',
@@ -32,6 +33,7 @@ const ROUTES: [ string, string ][] = [
 	[ 'POST', '/performant-linking/v1/settings' ],
 	[ 'POST', '/performant-linking/v1/post-settings' ],
 	[ 'POST', '/performant-linking/v1/links' ],
+	[ 'POST', '/performant-linking/v1/links/remove' ],
 	[ 'POST', '/performant-linking/v1/changes/1/undo' ],
 	[ 'POST', '/performant-linking/v1/suggestions' ],
 	[ 'GET', '/performant-linking/v1/suggestions' ],

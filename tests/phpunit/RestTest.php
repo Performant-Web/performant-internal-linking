@@ -800,4 +800,84 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 409, $second->get_status() );
 		$this->assertSame( 'perflinking_already_linked', $second->get_data()['code'] );
 	}
+
+	private function remove_link( int $source_id, int $target_id ) {
+		$request = new WP_REST_Request( 'POST', '/performant-linking/v1/links/remove' );
+		$request->set_body_params(
+			array(
+				'source_id' => $source_id,
+				'target_id' => $target_id,
+			)
+		);
+		return rest_get_server()->dispatch( $request );
+	}
+
+	public function test_remove_link_answers_201_then_409(): void {
+		$ids = $this->indexed();
+		$url = '<a href="' . get_permalink( $ids['A'] ) . '"';
+
+		$first = $this->remove_link( $ids['B'], $ids['A'] );
+		$this->assertSame( 201, $first->get_status() );
+		$data = $first->get_data();
+		$this->assertArrayHasKey( 'id', $data );
+		$this->assertArrayHasKey( 'revision', $data );
+		$this->assertSame( 'guide', $data['anchor'] );
+		clean_post_cache( $ids['B'] );
+		$this->assertSame( 1, substr_count( get_post_field( 'post_content', $ids['B'], 'raw' ), $url ) );
+
+		$second = $this->remove_link( $ids['B'], $ids['A'] );
+		$this->assertSame( 201, $second->get_status() );
+		$this->assertSame( 'guide again', $second->get_data()['anchor'] );
+		clean_post_cache( $ids['B'] );
+		$this->assertSame( 0, substr_count( get_post_field( 'post_content', $ids['B'], 'raw' ), $url ) );
+
+		$third = $this->remove_link( $ids['B'], $ids['A'] );
+		$this->assertSame( 409, $third->get_status() );
+		$this->assertSame( 'perflinking_not_linked', $third->get_data()['code'] );
+	}
+
+	public function test_remove_link_permissions_change_nothing(): void {
+		$ids    = $this->indexed();
+		$before = get_post_field( 'post_content', $ids['B'], 'raw' );
+
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->remove_link( $ids['B'], $ids['A'] )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->remove_link( $ids['B'], $ids['A'] )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		add_filter(
+			'perflinking_capability',
+			static function () {
+				return 'read';
+			}
+		);
+		$this->assertSame( 403, $this->remove_link( $ids['B'], $ids['A'] )->get_status() );
+
+		clean_post_cache( $ids['B'] );
+		$this->assertSame( $before, get_post_field( 'post_content', $ids['B'], 'raw' ) );
+	}
+
+	public function test_remove_link_before_any_index(): void {
+		$ids    = LinkingFixture::create();
+		$before = get_post_field( 'post_content', $ids['B'], 'raw' );
+
+		$response = $this->remove_link( $ids['B'], $ids['A'] );
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'perflinking_no_index', $response->get_data()['code'] );
+
+		clean_post_cache( $ids['B'] );
+		$this->assertSame( $before, get_post_field( 'post_content', $ids['B'], 'raw' ) );
+	}
+
+	public function test_undo_of_a_removal(): void {
+		$ids    = $this->indexed();
+		$before = get_post_field( 'post_content', $ids['B'], 'raw' );
+		$id     = $this->remove_link( $ids['B'], $ids['A'] )->get_data()['id'];
+
+		$undo = rest_get_server()->dispatch( new WP_REST_Request( 'POST', '/performant-linking/v1/changes/' . $id . '/undo' ) );
+		$this->assertSame( 200, $undo->get_status() );
+
+		clean_post_cache( $ids['B'] );
+		$this->assertSame( $before, get_post_field( 'post_content', $ids['B'], 'raw' ) );
+	}
 }
