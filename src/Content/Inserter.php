@@ -10,6 +10,7 @@ namespace Performant\InternalLinking\Content;
 use InvalidArgumentException;
 use Performant\InternalLinking\EventLog;
 use Performant\InternalLinking\Index\Indexer;
+use Performant\InternalLinking\Index\Links;
 use Performant\InternalLinking\Index\Posts;
 use Performant\InternalLinking\Lifecycle;
 use Performant\InternalLinking\Settings;
@@ -121,6 +122,9 @@ class Inserter {
 			/* translators: %s: a user's display name. */
 			return self::error( 'locked', sprintf( __( '%s is editing this post. Try again when they have finished.', 'performant-internal-linking' ), $locked ) );
 		}
+		if ( 'removed' === ( $change['kind'] ?? 'added' ) ) {
+			return self::undo_removal( $change, $source );
+		}
 		$old   = self::stored_content( $source->ID );
 		$spans = self::find_link( $old, (string) $change['url'], (string) $change['anchor'] );
 		if ( ! $spans ) {
@@ -135,11 +139,159 @@ class Inserter {
 		( new Indexer( new Extractor(), Normalizer::for_site() ) )->read( $source->ID );
 		EventLog::record( 'link_removed', '', array( $source->ID, (int) $change['target_id'] ) );
 		do_action( 'perflinking_link_removed', $change_id ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		return self::undone( $change_id );
+	}
+
+	/**
+	 * Removes one link from the source's stored content: unwraps the first `a` that resolves to the target (SPEC §8 F5, Remove link).
+	 *
+	 * The caller has done the user's rights.
+	 *
+	 * @param int $source_id The post to change.
+	 * @param int $target_id The post the link goes to.
+	 * @return array{id: int, anchor: string, revision: bool}|WP_Error
+	 */
+	public static function remove( int $source_id, int $target_id ) {
+		$source = get_post( $source_id );
+		if ( ! $source || ! self::has_row( $source_id ) || ! self::has_row( $target_id ) ) {
+			return self::error( 'not_found', __( 'That post is not tracked.', 'performant-internal-linking' ), 404 );
+		}
+		if ( ! self::can_edit( $source ) ) {
+			return self::error( 'cannot_edit', __( 'This post is made with a page builder. Remove the link there.', 'performant-internal-linking' ) );
+		}
+		$locked = self::locked_by( $source_id );
+		if ( $locked ) {
+			/* translators: %s: a user's display name. */
+			return self::error( 'locked', sprintf( __( '%s is editing this post. Try again when they have finished.', 'performant-internal-linking' ), $locked ) );
+		}
+		$old  = self::stored_content( $source_id );
+		$open = self::find_resolving( $old, $source_id, $target_id );
+		if ( ! $open ) {
+			( new Indexer( new Extractor(), Normalizer::for_site() ) )->read( $source_id );
+			return self::error( 'not_linked', __( 'This post no longer links there.', 'performant-internal-linking' ) );
+		}
+		$close = stripos( $old, '</a>', $open['end'] );
+		if ( false === $close || $close - $open['end'] > 255 ) {
+			return self::error( 'cannot_remove', __( 'This link can\'t be removed from here. Remove it in the editor.', 'performant-internal-linking' ) );
+		}
+		$anchor      = substr( $old, $open['end'], $close - $open['end'] );
+		$content_new = substr( $old, 0, $open['start'] ) . $anchor . substr( $old, $close + 4 );
+		$failed      = self::commit( $source_id, $old, $content_new );
+		if ( $failed ) {
+			return $failed;
+		}
+		$id = Changes::add( $source_id, $target_id, $anchor, $open['href'], 'removed', substr( $old, $open['start'], $open['end'] - $open['start'] ), $open['start'] );
+		( new Indexer( new Extractor(), Normalizer::for_site() ) )->read( $source_id );
+		EventLog::record( 'link_removed', '', array( $source_id, $target_id ) );
+		do_action( 'perflinking_link_removed', $id ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		return array(
+			'id'       => $id,
+			'anchor'   => $anchor,
+			'revision' => wp_revisions_enabled( $source ),
+		);
+	}
+
+	/**
+	 * Undo of a removal: puts the opening tag and `</a>` back around the words where they now are.
+	 *
+	 * @param array<string, mixed> $change The change row.
+	 * @param WP_Post              $source The post.
+	 * @return array{id: int, undone: string}|WP_Error
+	 */
+	private static function undo_removal( array $change, WP_Post $source ) {
+		$id     = (int) $change['id'];
+		$old    = self::stored_content( $source->ID );
+		$pos    = (int) $change['pos'];
+		$anchor = (string) $change['anchor'];
+		if ( '' === $anchor || substr( $old, $pos, strlen( $anchor ) ) !== $anchor || self::inside_anchor( $old, $pos ) ) {
+			$error = self::link_not_found( $source->ID );
+			$data  = $error->get_error_data();
+			return new WP_Error( 'perflinking_words_not_found', __( 'The linked words are no longer where they were. The post\'s revisions hold the earlier versions.', 'performant-internal-linking' ), $data );
+		}
+		$content_new = substr( $old, 0, $pos ) . $change['open_tag'] . $anchor . '</a>' . substr( $old, $pos + strlen( $anchor ) );
+		$failed      = self::commit( $source->ID, $old, $content_new );
+		if ( $failed ) {
+			return $failed;
+		}
+		Changes::mark_undone( $id );
+		( new Indexer( new Extractor(), Normalizer::for_site() ) )->read( $source->ID );
+		EventLog::record( 'link_inserted', '', array( $source->ID, (int) $change['target_id'] ) );
+		do_action( 'perflinking_link_inserted', $id, $source->ID, (int) $change['target_id'] ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		return self::undone( $id );
+	}
+
+	/**
+	 * The answer of an Undo.
+	 *
+	 * @param int $change_id The change.
+	 * @return array{id: int, undone: string}
+	 */
+	private static function undone( int $change_id ): array {
 		$done = Changes::get( $change_id );
 		return array(
 			'id'     => $change_id,
 			'undone' => $done ? (string) $done['undone'] : gmdate( 'Y-m-d H:i:s' ),
 		);
+	}
+
+	/**
+	 * The first opening `a` tag, in document order, whose href is internal and resolves to the target.
+	 *
+	 * @param string $html      The content.
+	 * @param int    $source_id The post it belongs to.
+	 * @param int    $target_id The target.
+	 * @return array{start: int, end: int, href: string}|null
+	 */
+	private static function find_resolving( string $html, int $source_id, int $target_id ): ?array {
+		$proc = new TagProcessor( $html );
+		while ( $proc->next_token() ) {
+			if ( '#tag' !== $proc->get_token_type() || 'A' !== $proc->get_tag() || $proc->is_tag_closer() ) {
+				continue;
+			}
+			$href = $proc->get_attribute( 'href' );
+			$span = $proc->token_span();
+			if ( ! is_string( $href ) || ! $span || 'internal' !== Links::classify( $href ) || Links::resolve( $href, $source_id ) !== $target_id ) {
+				continue;
+			}
+			return array(
+				'start' => $span['start'],
+				'end'   => $span['start'] + $span['length'],
+				'href'  => $href,
+			);
+		}
+		return null;
+	}
+
+	/**
+	 * Whether a byte offset lies inside an `a` element.
+	 *
+	 * @param string $html The content.
+	 * @param int    $pos  The offset.
+	 */
+	private static function inside_anchor( string $html, int $pos ): bool {
+		$depth = 0;
+		$proc  = new TagProcessor( $html );
+		while ( $proc->next_token() ) {
+			$span = $proc->token_span();
+			if ( ! $span || $span['start'] + $span['length'] > $pos ) {
+				break;
+			}
+			if ( '#tag' === $proc->get_token_type() && 'A' === $proc->get_tag() ) {
+				$depth = $proc->is_tag_closer() ? max( 0, $depth - 1 ) : $depth + 1;
+			}
+		}
+		return $depth > 0;
+	}
+
+	/**
+	 * Whether a post has a live row in the posts table, left out or not.
+	 *
+	 * @param int $post_id The post.
+	 */
+	private static function has_row( int $post_id ): bool {
+		global $wpdb;
+		$table = Lifecycle::table( 'posts' );
+		return null !== $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$table} WHERE post_id = %d AND gone = 0", $post_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	}
 
 	/**
