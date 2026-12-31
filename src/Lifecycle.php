@@ -12,7 +12,7 @@ namespace Performant\InternalLinking;
  */
 final class Lifecycle {
 
-	const DB_VERSION     = 1;
+	const DB_VERSION     = 2;
 	const VERSION_OPTION = 'perflinking_db_version';
 	const CLEANED_OPTION = 'perflinking_cleaned';
 	const TABLES         = array( 'posts', 'phrases', 'links', 'suggestions', 'changes' );
@@ -98,7 +98,9 @@ final class Lifecycle {
 		if ( 0 === $stored || $stored >= self::DB_VERSION ) {
 			return;
 		}
-		// No migrations beyond install(), which is idempotent. Later versions add ordered steps here.
+		// Version 2 adds the changes table's kind, open_tag and pos columns (a "Remove link" change, v0.3).
+		// dbDelta adds them to an existing table and gives existing rows kind 'added'; install() is idempotent, so
+		// no ordered steps are needed. Later versions add their steps here.
 		if ( self::install() ) {
 			update_option( self::VERSION_OPTION, self::DB_VERSION, true );
 		}
@@ -243,6 +245,9 @@ final class Lifecycle {
   url TEXT NOT NULL,
   created DATETIME NOT NULL,
   undone DATETIME NULL,
+  kind VARCHAR(8) NOT NULL DEFAULT 'added',
+  open_tag TEXT NULL,
+  pos INT UNSIGNED NULL,
   PRIMARY KEY  (id),
   KEY created (created),
   KEY source_id (source_id)

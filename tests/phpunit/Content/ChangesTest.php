@@ -47,6 +47,36 @@ class ChangesTest extends WP_UnitTestCase {
 		$this->assertSame( 52, Changes::total() );
 	}
 
+	public function test_removed_kind_round_trip(): void {
+		$tag = '<a href="http://x.test/c/" class="keep" title="Compost">';
+		$id  = Changes::add( 3, 4, 'compost heap', 'http://x.test/c/', 'removed', $tag, 120 );
+		$row = Changes::get( $id );
+		$this->assertSame( 'removed', $row['kind'] );
+		$this->assertSame( $tag, $row['open_tag'] );
+		$this->assertSame( 120, (int) $row['pos'] );
+		$this->assertSame( 'compost heap', $row['anchor'] );
+		$this->assertSame( 'http://x.test/c/', $row['url'] );
+	}
+
+	public function test_added_kind_leaves_the_new_columns_empty(): void {
+		$row = Changes::get( Changes::add( 1, 2, 'a', 'u' ) );
+		$this->assertSame( 'added', $row['kind'] );
+		$this->assertNull( $row['open_tag'] );
+		$this->assertNull( $row['pos'] );
+	}
+
+	public function test_unknown_kind_is_refused(): void {
+		global $wpdb;
+		$before = Changes::total();
+		try {
+			Changes::add( 1, 2, 'a', 'u', 'edited' );
+			$this->fail( 'An unknown kind must throw.' );
+		} catch ( \InvalidArgumentException $e ) {
+			$this->assertSame( $before, Changes::total() );
+		}
+		$this->assertSame( 0, (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Lifecycle::table( 'changes' ) . " WHERE kind = 'edited'" ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+	}
+
 	public function test_mark_undone_sets_the_date(): void {
 		$id = Changes::add( 1, 2, 'a', 'u' );
 		Changes::mark_undone( $id );
