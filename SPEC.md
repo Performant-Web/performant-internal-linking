@@ -302,13 +302,13 @@ Out of scope: suggestions for blocks other than paragraphs and list items; one-p
 - [x] Given that link is inserted and E saved, when the drain has run, then A's `in_links` is 2 and E's `out_internal` is 1.
 - [x] Given D's suggestion is dismissed on E, then a refresh lists 3 suggestions; after "Restore dismissed (1)" it lists 4.
 - [x] Given "shipping policy" is an ignored phrase, then D is not suggested on any post.
-- [ ] Given the link limit is 1 and E's text holds one internal link, then no suggestion is returned and the panel shows the "at the limit" line with n 1 and limit 1.
+- [x] Given the link limit is 1 and E's text holds one internal link, then no suggestion is returned and the panel shows the "at the limit" line with n 1 and limit 1.
 - [x] Given a new draft with the paragraph "We sell tools for pruning. Roses are extra.", then A is not suggested (the two terms are in different segments); with "We sell tools for pruning roses." A is suggested with the anchor "pruning roses".
 - [x] Given a paragraph whose content is `pruning <em>roses</em>`, then A is not suggested (the two words are in different text nodes); given `pruning <em>roses</em> and pruning roses`, A is suggested once, and Insert gives `pruning <em>roses</em> and <a href="<A's permalink>">pruning roses</a>`.
 - [x] Given a title of 6 terms and a text that holds 2 of them one after another, then nothing is suggested; with 3, it is suggested with score 40. Given "choose the best secateurs" is an ignored phrase, then B is not suggested on E.
 - [x] Given E in the classic editor, when "Find link suggestions" is pressed, then the same 4 suggestions are listed from the saved content, each with "Copy link" and no Insert button; the same in the block editor's sidebar when `perflinking_can_edit` returns false for E.
 - [x] Given a subscriber or a logged-out request, or an author asking about another author's post, then `/suggestions` and `/dismiss` answer 401 or 403.
-- [ ] Given each line of the states table, then that text is shown.
+- [x] Given each line of the states table, then that text is shown.
 
 **F4 The Links report and orphans.** Code: the Links tab of `Admin\Screen`. One row per tracked post, 50 a page: Title (linking to the editor), Type, Links in (`in_links`), Links out (`out_internal`), External (`out_external`), Words, and a note (In a menu; Left out; the `state` label when it isn't `indexed`). Views with counts: All, Orphans, No links out (`out_internal` 0), Left out, Not read (`new`, `skipped`, `failed`). A filter by content type; a search that matches part of the title. Default order: `in_links`, fewest first, then `modified`, newest first; sortable by Links in, Links out and Words. "Links in" opens the same tab listing the posts that link to that post; "Links out" the posts it links to. Row actions: "Find posts that could link here" (F5), Edit, View. Under the table: "Counted: links in the content of posts. Not counted: links in menus (shown as 'In a menu'), widgets, templates, patterns, the Page List block and custom fields."
 
