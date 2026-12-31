@@ -20,6 +20,7 @@ use Performant\InternalLinking\State;
 use Performant\InternalLinking\Status;
 use Performant\InternalLinking\Tests\Fixtures\LargeFixture;
 use Performant\InternalLinking\Tests\Fixtures\LinkingFixture;
+use Performant\InternalLinking\Tests\Timing;
 use WP_UnitTestCase;
 
 /**
@@ -190,11 +191,12 @@ class ScreenQueryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Queries run while rendering the default view with `$count` posts.
+	 * Queries, rows and server time of the default view with `$count` posts.
 	 *
-	 * @param int $count Posts.
+	 * @param int   $count     Posts.
+	 * @param float $budget_ms Median server time budget (SPEC §10), judged nightly only.
 	 */
-	private function budget( int $count ): void {
+	private function budget( int $count, float $budget_ms ): void {
 		LargeFixture::create( $count );
 		update_option( 'perflinking_built', '1' );
 		Status::reset_memo();
@@ -209,6 +211,7 @@ class ScreenQueryTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 20, $queries );
 		$this->assertCount( 50, $this->letters_any( $html ) );
 		$this->assertStringContainsString( 'tablenav-pages', $html );
+		Timing::assert_median_under( $this, fn() => $this->render(), $budget_ms, "Links tab at $count rows" );
 	}
 
 	/**
@@ -223,7 +226,7 @@ class ScreenQueryTest extends WP_UnitTestCase {
 	}
 
 	public function test_query_budget_at_5000_rows(): void {
-		$this->budget( 5000 );
+		$this->budget( 5000, 300 );
 	}
 
 	/**
@@ -232,6 +235,6 @@ class ScreenQueryTest extends WP_UnitTestCase {
 	 * @group large
 	 */
 	public function test_query_budget_at_20000_rows(): void {
-		$this->budget( 20000 );
+		$this->budget( 20000, 600 );
 	}
 }

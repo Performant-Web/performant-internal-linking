@@ -315,7 +315,7 @@ Out of scope: suggestions for blocks other than paragraphs and list items; one-p
 - [x] Given the indexed fixture, then the Orphans view lists exactly B, C, E and G (4); A and D have a link in, D is also in a menu, F is left out.
 - [x] Given the fixture, then "No links out" lists C, D, E, F and G (5), and clicking A's "Links in" lists exactly B.
 - [x] Given a static front page with no link to it, then it is not listed under Orphans.
-- [ ] Given 20,000 rows, then the tab renders within §10 and paginates at 50.
+- [x] Given 20,000 rows, then the tab renders within §10 and paginates at 50.
 - [x] Empty state of a view: "No posts here." Before any index: the F1 empty state.
 
 **F5 Linking to a post from the posts that mention it.** Code: `Suggest\InboundScan` (`Jobs\ScanJob`), `Content\Inserter`, `Content\Changes`, the History tab of `Admin\Screen`.

@@ -431,7 +431,10 @@ main() {
 		check_phpcs
 		check_phpstan
 		check_eslint assets/js/
-		check_phpunit "PHPUnit" phpunit.log ""
+		# SPEC §10: server-time budgets are judged by the nightly (--full) run only.
+		timing=""
+		if [ "$MODE" = full ]; then timing="PERFLINKING_TIMING=1"; fi
+		check_phpunit "PHPUnit" phpunit.log "$timing"
 		check_phpunit "PHPUnit multisite" phpunit-multisite.log "WP_MULTISITE=1"
 		check_budget
 		check_plugin_check
