@@ -20,6 +20,7 @@ use Performant\InternalLinking\Text\Normalizer;
 use Performant\InternalLinking\Status;
 use Performant\InternalLinking\Tests\Fixtures\LargeFixture;
 use Performant\InternalLinking\Tests\Fixtures\LinkingFixture;
+use Performant\InternalLinking\Tests\Timing;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
@@ -672,7 +673,16 @@ class RestTest extends WP_UnitTestCase {
 		$result = $this->suggestions( 'POST', $post->ID, array( 'blocks' => array( $this->block( 'a', $post->post_content ) ) ) );
 		$this->assertSame( 200, $result->get_status() );
 		$this->assertLessThanOrEqual( 20, $wpdb->num_queries - $before );
-		LargeFixture::remove();
+		try {
+			Timing::assert_median_under(
+				$this,
+				fn() => $this->suggestions( 'POST', $post->ID, array( 'blocks' => array( $this->block( 'a', $post->post_content ) ) ) ),
+				500,
+				'POST /suggestions for the 5,000-term post'
+			);
+		} finally {
+			LargeFixture::remove();
+		}
 	}
 
 	public function test_post_links_needs_rights_to_edit_the_source(): void {
