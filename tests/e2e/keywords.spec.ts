@@ -11,7 +11,8 @@ test.describe( 'Keywords panel', () => {
 		testsCli( 'wp post delete $(wp post list --post_type=any --post_status=any --format=ids) --force || true' );
 		const ids = JSON.parse( testsCli( 'wp eval-file wp-content/plugins/performant-internal-linking/tests/fixtures/linking/create.php' ) );
 		postId = ids.A;
-		// The suggestions route answers 409 until the index is built (SPEC §8 F3).
+		// `/suggestions` answers 409 `perflinking_no_index` until the index is built (SPEC §8 F3), and the block
+		// editor test asserts its one request is ok; the classic meta box test does not depend on it.
 		testsCli( 'wp performant-linking index' );
 	} );
 
