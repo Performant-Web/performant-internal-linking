@@ -27,6 +27,9 @@ test.describe( 'Fresh install (SPEC §12 P4)', () => {
 		wpCli( 'plugin deactivate performant-internal-linking' );
 		wpCli( 'plugin uninstall performant-internal-linking --skip-delete' );
 		testsCli( 'wp post delete $(wp post list --post_type=any --post_status=any --format=ids) --force || true' );
+		// Between uninstall and activation nothing of ours may be left, or the "fresh" install proves nothing.
+		expect( wpCli( "db query \"SHOW TABLES LIKE '%perflinking%'\" --skip-column-names" ).trim(), 'tables left after uninstall' ).toBe( '' );
+		expect( wpCli( 'option get perflinking_db_version' ).trim(), 'db version left after uninstall' ).toBe( '' );
 		expect( wpCli( 'plugin activate performant-internal-linking' ) ).toContain( 'Success' );
 		const ids: Record< string, number > = JSON.parse( testsCli( 'wp eval-file wp-content/plugins/performant-internal-linking/tests/fixtures/linking/create.php' ) );
 
