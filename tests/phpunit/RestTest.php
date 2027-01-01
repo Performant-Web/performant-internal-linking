@@ -934,6 +934,40 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( $e_before, $this->raw( $ids['E'] ) );
 	}
 
+	public function test_batch_rejects_malformed_lines(): void {
+		$ids      = $this->indexed_with_notes();
+		$e_before = $this->raw( $ids['E'] );
+		$source   = $ids['E'];
+		$bad      = array(
+			array(
+				array(
+					'source_id' => (string) $source,
+					'anchor'    => 'compost heap',
+				),
+			),
+			array( self::line( 0, 'compost heap' ) ),
+			array( 'compost heap' ),
+			array( array( 'source_id' => $source ) ),
+			array( self::line( $source, '' ) ),
+			array( self::line( $source, str_repeat( 'a', 256 ) ) ),
+			array( 'x' => self::line( $source, 'compost heap' ) ),
+		);
+		foreach ( $bad as $lines ) {
+			$response = $this->batch( $ids['C'], $lines );
+			$this->assertSame( 400, $response->get_status() );
+			$this->assertSame( 'rest_invalid_param', $response->get_data()['code'] );
+			$this->assertArrayHasKey( 'lines', $response->get_data()['data']['params'] );
+		}
+		$this->assertSame( $e_before, $this->raw( $ids['E'] ) );
+
+		// A 255-byte anchor is inside the limit: the request is valid, and the line fails on its own terms.
+		$response = $this->batch( $ids['C'], array( self::line( $source, str_repeat( 'a', 255 ) ) ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotSame( 201, $response->get_data()['results'][0]['status'] );
+		$this->assertArrayHasKey( 'code', $response->get_data()['results'][0] );
+		$this->assertSame( $e_before, $this->raw( $ids['E'] ) );
+	}
+
 	public function test_batch_stops_starting_lines_after_20_seconds(): void {
 		$ids      = $this->indexed_with_notes();
 		$n_before = $this->raw( $ids['N'] );
