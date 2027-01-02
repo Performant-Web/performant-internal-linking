@@ -218,6 +218,7 @@ class ScreenTest extends WP_UnitTestCase {
 		);
 		$html = $this->target_page( $ids['C'] );
 		$this->assertStringContainsString( 'Reading posts: 3 of 10', $html );
+		$this->assertStringContainsString( 'data-perflinking-searching="1"', $html );
 		$this->assertStringContainsString( 'data-perflinking-scan-cancel', $html );
 	}
 
@@ -227,7 +228,7 @@ class ScreenTest extends WP_UnitTestCase {
 	}
 
 	public function test_target_page_with_nothing_to_match(): void {
-		$ids = $this->indexed_fixture();
+		$this->indexed_fixture();
 		$one = self::factory()->post->create(
 			array(
 				'post_status' => 'publish',
@@ -236,7 +237,6 @@ class ScreenTest extends WP_UnitTestCase {
 		);
 		( new \Performant\InternalLinking\Index\Indexer( new \Performant\InternalLinking\Text\Extractor(), \Performant\InternalLinking\Text\Normalizer::for_site() ) )->read( $one );
 		$this->assertStringContainsString( 'This post has nothing to match yet.', $this->target_page( $one ) );
-		$this->assertNotEmpty( $ids );
 	}
 
 	public function test_target_page_without_edit_rights_offers_copy_link(): void {
