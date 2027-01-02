@@ -243,8 +243,7 @@ class DrainTest extends WP_UnitTestCase {
 	}
 
 	public function test_boot_hooks_drain_only_when_built(): void {
-		$booted = new \ReflectionProperty( Plugin::class, 'booted' );
-		$booted->setAccessible( true );
+		$booted = perflinking_accessible( new \ReflectionProperty( Plugin::class, 'booted' ) );
 		remove_all_actions( 'perflinking_job_drain' );
 		delete_option( 'perflinking_built' );
 		$booted->setValue( null, false );
